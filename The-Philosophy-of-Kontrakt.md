@@ -1,32 +1,23 @@
 **Our Goal: Contracts and Living Documents**
-The essence of good object-oriented design is the **division of labor**. Each object has a clear responsibility and communicates with others only through established agreements—or **Contracts**—without needing to know their internal details.
 
-In the world of code, an interface is the tool that specifies this contract. The guarantee that this contract is actually being fulfilled is the test code, which acts as a **Living Document**.
+The essence of good object-oriented design is the **division of labor**. Each object has a clear responsibility and communicates with others only through established agreements—or **Contracts**. In the world of code, an interface specifies this contract, and the guarantee that this contract is fulfilled is the test code, which acts as a **Living Document**.
 
-**The Reality: Annoying, Repetitive Work**
+**The Reality: Unit Tests are Repetitive Patterns**
 
-But what does the process of writing this "living document" look like in reality? Consider writing a perfectly ordinary unit test to verify that a `Service` object's `doSomething()` method behaves according to its contract. The workflow is almost always the same:
+But what does it actually take to write this "living document"? The truth is, most unit tests are just repetitions of the same predictable pattern: set up mocks, inject dependencies, define behavior, execute the target method, and assert the outcome. This entire process is the boilerplate.
 
-1. Create a mock object for the `Repository` that the `Service` depends on.
+We spend more time writing the ceremonial setup code than defining the actual 'contract' we want to verify. Why should we have to write this predictable test code over and over again?
 
-2. Create an instance of the `Service`, manually injecting the mock object.
+**Kontrakt's Solution: Don't Write Tests. Just Define the Contract.**
 
-3. Use `given/when` syntax to define how the mock object will behave in a specific scenario.
+`Kontrakt` **offers a radical solution: What if you didn't have to write the unit test code at all?**
 
-4. Finally, call the `doSomething()` method you actually want to test.
+Our philosophy is that if a unit test follows a predictable pattern, the framework should write it for you. `Kontrakt` takes this to its logical conclusion. When you apply a `Kontrakt` annotation to your code, the framework **internally generates the necessary test code for you.**
 
-5. Use a `verify` statement to check if a specific method on the `Repository` was called correctly.
+**The core feature is what you don't see**. You are not shown the boilerplate mock setups, the `given/when` blocks, or the repetitive assertions. You are shielded from all of it. Instead, you are simply presented with the result: did your code meet the contract, or did it not?
 
-6. Use an `assert` statement to declare that the result of `doSomething()` matches the contract.
+For those who wish to see the underlying mechanics, a separate "reveal mode" annotation will be available. But the default, and the very heart of `Kontrakt`, is abstraction.
 
-This process is a repetition of the exact same pattern. And frankly, **it's tedious boilerplate**. We spend more time and mental energy on the setup (steps 1, 2, 3) than on the actual essence of the test: **verifying the contract** (steps 4, 5, 6).
+**One annotation is all it takes. Your unit test is done.**
 
-**Kontrakt's Solution: Focus Only on the 'Contract'**
-
-`Kontrakt` **was born to automate this tedious and repetitive setup work.**
-
-Creating mock objects, instantiating the test target, injecting dependencies... delegate all of this repetitive work to the framework. `Kontrakt` will handle it for you.
-
-The developer only needs to **focus on the 'contract' itself that they want to verify**. Under what conditions should a result be asserted? What interactions should be guaranteed? This is the essence of testing.
-
-**Kontrakt** pursues the object-oriented ideal of being "contract-centric," but its starting point is the most realistic problem: **developer annoyance**. Through Kontrakt, we aim to provide an environment where developers are liberated from repetitive setup tasks, allowing them to immerse themselves in the most important thing: **verifying the contract**.
+`Kontrakt`'s goal is to completely automate the tedious cycle of writing pattern-based unit tests. We believe developers should be liberated from this ceremony, allowing them to focus solely on the true essence of their work: designing robust objects and defining the contracts between them.
