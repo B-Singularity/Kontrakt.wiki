@@ -9,6 +9,7 @@
 ### Philosophy & Design
 * [[The Philosophy of Kontrakt]]
 * [[DDD in Kontrakt]]
+* [[- Event Storming|DDD: Event Storming]]
 * [[- Ubiquitous Language|DDD: Ubiquitous Language]]
 * [[- Bounded Contexts|DDD: Bounded Contexts]]
 * [[- Aggregates and Services|DDD: Aggregates and Services]]
