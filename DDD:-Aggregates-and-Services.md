@@ -56,6 +56,6 @@ Domain Services are stateless operations that encapsulate domain logic that does
 - **Context:** `Execution Context`
 - **Responsibility:** A stateless service that abstracts away the specific mocking library (e.g., Mockito, MockK). It is used by the `TestContext`.
 
-### `FailureAnalyzer`
+### `ReportGenerator`
 - **Context:** `Reporting Context`
-- **Responsibility:** A stateless service that takes a raw exception or a failed `TestResult` and produces a rich, human-readable `FailureReport`.
+- **Responsibility:** A stateless service that takes a collection of all `TestResult`s from a `Test Run`. It is responsible for **formatting both successful and failed results**, calculating a summary, and using this information to build the final `TestRunReport` aggregate. It encapsulates all logic related to creating the final user-facing output.
