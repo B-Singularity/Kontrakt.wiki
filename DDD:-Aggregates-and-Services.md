@@ -12,6 +12,10 @@ Aggregates are clusters of domain objects that are treated as a single unit for 
 - **Context:** `Discovery & Planning Context`
 - **Aggregate Root:** `TestSpecification`
 - **Responsibility:** To represent the complete, immutable "plan" or "blueprint" for testing a single `Test Target`.
+- **Core Behaviors (Methods):**
+  - getTargetClass(): TargetClass: Returns the target class that is planned to be tested.
+  - getDependencies(): List<DependencyMetadata>: Returns the list of dependencies required by the target class.
+
 - **Invariants (Consistency Rules):**
   - A `TestSpecification` must always refer to exactly one `Test Target`.
   - Once created, a `TestSpecification` is immutable.
@@ -23,6 +27,10 @@ Aggregates are clusters of domain objects that are treated as a single unit for 
 - **Context:** `Execution Context`
 - **Aggregate Root:** `TestExecution`
 - **Responsibility:** To manage the entire lifecycle and state of a single, live test run for one `Test Target`.
+- **Core Behaviors (Methods):**
+  - execute(): Prepares the TestContext (including dependency injection with mocks), runs all defined test scenarios against the Test Target, and records the final TestResult. This is the primary command method for this aggregate.
+  - getResult(): TestResult: Returns the final, immutable TestResult after the execution is complete.
+
 - **Invariants (Consistency Rules):**
   - A `TestResult` can only be recorded once for a single execution.
   - The final `Status` cannot be changed after being set.
@@ -35,6 +43,9 @@ Aggregates are clusters of domain objects that are treated as a single unit for 
 - **Context:** `Reporting Context`
 - **Aggregate Root:** `TestRunReport`
 - **Responsibility:** To collect all `TestResult`s and provide a final summary of the entire `Test Run`.
+- **Core Behaviors (Methods):**
+  - addResult(result: TestResult): Adds a single TestResult from a completed TestExecution to the report's collection.
+  - getSummary(): RunSummary: Calculates and returns a summary of the entire test run (e.g., total passed, failed, total time).
 - **Invariants (Consistency Rules):**
   - The list of `TestResult`s is append-only.
   - The `RunSummary` must always be consistent with the collected `TestResult`s.
