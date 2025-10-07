@@ -1,10 +1,10 @@
 # DDD in Kontrakt
 
-I adopt Domain-Driven Design (DDD) as the core methodology for designing the `Kontrakt` framework. The primary reason for this choice is my belief that **DDD provides the most effective and practical guide to achieving a truly object-oriented design.**
+Kontrakt adopts Domain-Driven Design (DDD) as its core architectural methodology for designing the `Kontrakt` framework. The primary reason for this choice is my belief that **DDD provides the most effective and practical guide to achieving a truly object-oriented design.**
 
-For a long-term project like `Kontrakt`, extensibility is a primary architectural goal. DDD provides the tools to build a solid foundation by **"appropriately dividing"** (into Bounded Contexts) and **"appropriately grouping"** (into Aggregates) the framework's complex responsibilities from the very beginning. This process establishes the strong architectural "pillars" needed for future growth and maintainability.
+Since Kontrakt is designed as a long-term, evolving framework, architectural extensibility is a primary goal. DDD provides the tools to build a solid foundation by "appropriately dividing" responsibilities into Bounded Contexts, and "appropriately grouping" related concepts into Aggregates the framework's complex responsibilities from the very beginning. This process establishes the strong architectural "pillars" needed for future growth and maintainability.
 
-This section of the Wiki documents our DDD journey and the resulting domain model. The following pages provide a detailed blueprint of my architecture:
+This section of the Wiki serves as the architectural foundation of Kontrakt, documenting our DDD journey and its resulting domain model. The following pages provide a detailed blueprint of my architecture:
 
 - **[[DDD: Event Storming]]**: The workshop results that map the core process flow of the framework.
 - **[[DDD: Ubiquitous Language]]**: The official dictionary of terms used within the `Kontrakt` domain.
