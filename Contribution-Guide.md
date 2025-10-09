@@ -11,14 +11,32 @@ To ensure the project remains consistent and well-structured, please follow the 
 Before writing any code, it is crucial to understand the core architectural principles that guide this project. All contributions must respect these principles.
 
 - **Hexagonal Architecture:** `Kontrakt` is built upon a Hexagonal Architecture (Ports and Adapters). The core domain logic is kept completely independent of external technologies like test runners or classpath scanners.
-  - **For more details, please read our Wiki page: [[ADR-001: Adoption of Hexagonal Architecture]]**
+    - **For more details, please read our Wiki page: [[ADR-001: Adoption of Hexagonal Architecture]]**
 
 - **Domain-Driven Design (DDD):** The core logic is designed using DDD principles to manage complexity and create an expressive model.
-  - **Before contributing, please familiarize yourself with our [[DDD in Kontrakt|DDD Overview]] and the project's [[DDD: Ubiquitous Language|Ubiquitous Language]].**
+    - **Before contributing, please familiarize yourself with our [[DDD in Kontrakt|DDD Overview]] and the project's [[DDD: Ubiquitous Language|Ubiquitous Language]].**
 
 ---
 
-## 2. Code Style
+## 2. Testing Guidelines
+
+**All contributions that change or add code logic (features, bug fixes) MUST include corresponding tests.** This is non-negotiable and ensures the long-term stability of the framework.
+
+We have two primary locations for tests, each with a different purpose:
+
+### `kontrakt-core/src/test`
+- **Purpose:** For **internal unit tests** of the framework's own components.
+- **Perspective:** From the viewpoint of the **framework developer**.
+- **What to test here:** Individual classes, methods, and logic within the `kontrakt-core` module (e.g., "Does the `TestDiscoverer` correctly parse dependencies?").
+
+### `kontrakt-examples/src/test`
+- **Purpose:** For **integration and acceptance tests** that demonstrate how to use the framework.
+- **Perspective:** From the viewpoint of the **framework user**.
+- **What to test here:** Public-facing APIs and annotations. Use this module to create real-world examples that show a feature works from end-to-end (e.g., "Does a class using `@KontraktTestable` get tested correctly?").
+
+---
+
+## 3. Code Style
 
 This project uses **`ktlint`** to enforce the official Kotlin style guide.
 
@@ -31,7 +49,7 @@ Before committing your changes, please run the auto-formatter to fix any style i
 ./gradlew ktlintFormat
 ```
 ---
-## 3. Development Workflow
+## 4. Development Workflow
 
 We follow a standard development workflow based on **GitHub Flow**.
 
@@ -61,7 +79,7 @@ The format for your commit messages should be:
 
 ---
 
-## 4. Submitting a Pull Request
+## 5. Submitting a Pull Request
 
 1.  Format your code by running `./gradlew ktlintFormat`.
 2.  Ensure all new and existing tests pass locally by running `./gradlew build`.
