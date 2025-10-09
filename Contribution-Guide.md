@@ -11,7 +11,7 @@ To ensure the project remains consistent and well-structured, please follow the 
 Before writing any code, it is crucial to understand the core architectural principles that guide this project. All contributions must respect these principles.
 
 - **Hexagonal Architecture:** `Kontrakt` is built upon a Hexagonal Architecture (Ports and Adapters). The core domain logic is kept completely independent of external technologies like test runners or classpath scanners.
-    - **For more details, please read our Wiki page: [[ADR-001: Adoption of Hexagonal Architecture]]**
+    - **For more details, please read our Wiki page: [ADR-001: Adoption of Hexagonal Architecture](../blob/main/docs/0001-adoption-of-hexagonal-architecture.md)**
 
 - **Domain-Driven Design (DDD):** The core logic is designed using DDD principles to manage complexity and create an expressive model.
     - **Before contributing, please familiarize yourself with our [[DDD in Kontrakt|DDD Overview]] and the project's [[DDD: Ubiquitous Language|Ubiquitous Language]].**
