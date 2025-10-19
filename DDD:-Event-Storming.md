@@ -128,16 +128,17 @@
 
 ### 3. Reporting Phase Events
 
-*(This phase begins after all test executions are finished.)*
+*(This phase is common to all strategies and aggregates the results.)*
 
-13. `ReportingStarted`
+1.  `ReportingStarted`
 
-    - The framework begins to aggregate all `TestResult`s.
+    -   Signals the start of the final report generation after all tests have been executed.
+2.  `TestResultAggregated`
 
-14. `ReportGenerated`
+    -   A single `TestResult` object from an execution phase has been received for aggregation. (This event occurs for each test).
+3.  `ReportGenerated`
 
-    - A user-facing summary of all test outcomes is created.
+    -   The final, user-facing report (e.g., console output) has been created from all aggregated results.
+4.  `TestRunCompleted`
 
-15. `TestRunCompleted`
-
-    - The entire `Kontrakt` process is finished.
+    -   The final event, signaling that the entire `Kontrakt` process has finished successfully.
