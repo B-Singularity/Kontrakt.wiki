@@ -7,7 +7,7 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 | **Contract** | A Kotlin `interface` marked with the `@Contract` annotation. It defines the set of public behaviors that must be verified. | `Testable Interface` |
 | **Test Target** | A concrete `class` that implements a **Contract**. This is the primary subject of a test execution. | `Implementation`, `SUT` |
 | **DiscoveredTestTarget** | A Value Object that holds all metadata about a **Test Target**, such as its `kClass`, `displayName`, and `fullyQualifiedName`. | `Target Metadata` |
-| **RequiredDependency** | A Value Object that holds metadata about a single dependency required by a **Test Target**'s constructor, including its `name` and `type`. | `Dependency Metadata` |
+| **DependencyMetadata** | A Value Object that holds metadata about a single dependency required by a **Test Target**'s constructor, including its `name` and `type`. | `Dependency Metadata` |
 | **TestSpecification** | The immutable "blueprint" Aggregate for a single **Test Target**, created during the Discovery phase. It is composed of a `DiscoveredTestTarget` and a list of `RequiredDependency` VOs. | `Test Plan`, `Blueprint` |
 | **Discovery & Planning Context** | The architectural boundary responsible for performing the `Classpath Scan` and creating `TestSpecification`s. | `Discovery Phase` |
 | **Mock** | A simulated object used to replace a real dependency (`RequiredDependency`) of a **Test Target**. | `Mock Object`, `Test Double` |
