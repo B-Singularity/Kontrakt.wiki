@@ -1,144 +1,111 @@
-### 1. Discovery Phase Events
+# DDD: Event Storming (Event Sequence) v2.0
 
-*(This phase finds what to test.)*
+This document maps the domain events that occur within the **Kontrakt** framework. It reflects the updated architecture, focusing on the **Simulation Engine** and **Ephemeral Contexts**.
+
+## 1. Discovery Phase Events
+*(This phase finds what to test and maps interfaces to implementations.)*
 
 1.  `TestRunTriggered`
-    - A user or a tool initiates the test run.
+    * The initial event when a user or tool initiates a test run (e.g., via CLI or IDE plugin).
 
 2.  `DiscoveryStarted`
-    - The framework begins scanning for test targets.
+    * Signals that the `TestDiscoverer` has begun scanning the classpath.
 
 3.  `ContractInterfaceFound`
-    - An interface marked with a `Kontrakt` annotation is discovered.
+    * An interface marked with a `@Contract` annotation is discovered.
 
-4.  `ImplementationFound`
-    - A class that implements a discovered contract interface is found.
+4.  `ImplementationResolved`
+    * **[New]** The framework has successfully located the concrete class (Implementation) that corresponds to the found Contract Interface (e.g., finding `RecruitServiceImpl` for `RecruitService`).
 
-5.  `DiscoveryFinished`
-    - The scanning process is complete, and a list of all tests to be executed has been compiled.
+5.  `TestPlanCreated`
+    * A `TestSpecification` (Blueprint) has been generated. This plan includes the target class, the list of dependencies required for its constructor, and the strategy to be used (Stateful vs. Stateless).
 
----
-### 1. Discovery Phase Events
-
-*(This phase is common to all strategies and finds what to test.)*
-
-1.  `TestRunTriggered`
-
-    -   The initial event when a user or tool initiates a test run, starting the `Kontrakt` framework.
-2.  `DiscoveryStarted`
-
-    -   Signals that the `TestDiscoverer` has begun scanning the classpath.
-3.  `ContractFound`
-
-    -   Signifies that a class or interface marked with a Kontrakt annotation (e.g., `@Contract`) has been discovered during the scan.
-4.  `TestPlanCreated`
-
-    -   Signifies that the analysis of a single `Contract` is complete, and a `TestSpecification` ("blueprint") defining how to test it has been generated.
-5.  `DiscoveryFinished`
-
-    -   Signals that the scanning process is complete and the list of all test plans is finalized.
+6.  `DiscoveryFinished`
+    * Signals that the scanning process is complete and the list of all test plans is finalized.
 
 ---
 
-### 2. Execution Phase Events (per Test Target)
+## 2. Execution Phase Events (per Test Target)
+*(This phase creates the simulation. Events differ based on the execution strategy.)*
 
-*(This phase's event sequence differs based on the test strategy.)*
+### Common Lifecycle: The Ephemeral Context
+*(All strategies share this setup/teardown sequence.)*
 
-#### Pillar 1: Fully Automated Boundary Testing (e.g., for `@IntRange`)
+1.  `ScenarioStarted`
+    * A specific test case (either auto-generated or user-defined) has begun execution.
 
-1.  `ExecutionStarted`
+2.  `EphemeralContextCreated`
+    * **[New]** A brand new, isolated `TestContext` is initialized in the heap memory.
 
-    -   The execution for a specific method with a boundary annotation (e.g., `setScore(score: Int)`) has begun.
-2.  `BoundaryRuleDiscovered`
+3.  `TimeFrozen`
+    * **[New]** The global `Clock` provider is fixed to a deterministic time (e.g., start of execution).
 
-    -   A constraint annotation like `@IntRange(min=0, max=100)` was found, and the boundary values to test have been identified.
-3.  `DependenciesAnalyzed`
+4.  `MicroDIWiringStarted`
+    * **[New]** The `TestInstanceFactory` begins analyzing the constructor of the Target Class to resolve dependencies.
 
-    -   The constructor of the `Test Target` is analyzed to identify its dependencies.
-4.  `MocksCreated`
+5.  `SemanticMockDecided`
+    * **[New]** The framework decides the role of a dependency based on annotations or naming conventions.
+    * *Branch A:* `StatefulFakeBound` - A dependency is identified as a Repository/Store. An in-memory Map-based implementation is created.
+    * *Branch B:* `StatelessMockBound` - A dependency is identified as a Service/Component. A generative proxy based on PBT constraints is created.
 
-    -   Mock objects for all required dependencies are generated.
-5.  `TestInstanceCreated`
+6.  `TargetInstantiated`
+    * The Target Class is created using the prepared Fakes and Mocks via constructor injection.
 
-    -   The `Test Target` instance is created with its mocked dependencies injected.
-6.  `BoundaryScenarioGenerated`
+### Strategy A: Automated Constraint Verification (Implicit Mode)
+*(Used for general interfaces with `@IntRange`, `@Pattern`, etc.)*
 
-    -   A specific input value for the test (e.g., `-1`) has been generated based on the boundary rule.
-7.  `MethodInvoked`
+7.  `ConstraintAnalyzed`
+    * The framework parses annotations on the method parameters.
 
-    -   The target method is called with the generated scenario value (e.g., `setScore(-1)`).
-8.  `AssertionEvaluated` -> `AssertionPassed`
+8.  `PbtInputsGenerated`
+    * The `FixtureGenerator` creates random or boundary values (e.g., `0`, `-1`, `MAX_INT`) satisfying the contract.
 
-    -   The framework's internal assertion (e.g., "an exception must be thrown") has passed as expected.
-9.  `TestExecutionFinished`
+9.  `MethodInvoked`
+    * The target method is called with the generated inputs.
 
-    -   All boundary scenarios for this method are complete.
+10. `ContractVerified` / `ContractViolated`
+    * The return value is checked against the contract constraints, or an unexpected exception is caught.
 
-#### Pillar 2: Assisted Behavior Testing (e.g., for `@KontraktFor`)
+### Strategy B: Explicit Spec Execution (Explicit Mode)
+*(Used when a user writes a `.kt` Spec file with Assertions.)*
 
-1.  `ExecutionStarted`
+7.  `SpecMethodFound`
+    * A user-defined method inside a `@KontraktSpec` class is identified.
 
-    -   The execution for a specific user-defined test class (e.g., `CalculatorKontraktTest`) has begun.
-2.  `DependenciesAnalyzed`
+8.  `SpecMethodInvoked`
+    * The user's method is called, injecting the pre-wired Target and Dependencies as parameters.
 
-    -   The constructor of the `Test Target` is analyzed to identify its dependencies.
-3.  `MocksCreated`
+9.  `InteractionVerified`
+    * **[New]** (Optional) The framework automatically verifies if the Target interacted with the injected Spies/Fakes (e.g., "Did the Service call the Repository?").
 
-    -   Mock objects for all required dependencies are generated.
-4.  `TestInstanceCreated`
+10. `UserAssertionEvaluated`
+    * An explicit `assert` statement written by the developer is executed.
 
-    -   The `Test Target` instance is created with its mocked dependencies injected.
-5.  `UserTestMethodFound`
+### Common Teardown
+*(Occurs immediately after any strategy finishes.)*
 
-    -   The user-written test method marked with `@KontraktTest` has been found.
-6.  `UserTestMethodInvoked`
+11. `GlobalStateCleaned`
+    * **[New]** The `ContextCleaner` forcibly resets `ThreadLocal` variables (e.g., `SecurityContext`) and Static mocks.
 
-    -   The user's test method is called, with the prepared `Test Target` instance injected as a parameter.
-7.  `AssertionEvaluated`
+12. `ContextDiscarded`
+    * **[New]** The `TestContext` reference is dropped, making the entire object graph eligible for Garbage Collection. **No state is preserved.**
 
-    -   An assertion from within the user's test method (e.g., `assertEquals`) has been executed.
-8.  `TestExecutionFinished`
+---
 
-    -   The user-defined test method has completed.
-
-#### Pillar 3: Fully Automated Value Object Contract Testing (e.g., for `@ValueObjectContract`)
-
-1.  `ExecutionStarted`
-
-    -   The contract verification for a specific Value Object has begun.
-2.  `DependenciesAnalyzed`
-
-    -   The constructor of the VO is analyzed to identify its dependencies (if any).
-3.  `MocksCreated`
-
-    -   Mock objects for any dependencies required by the VO's constructor are generated.
-4.  `EqualityTestGenerated`
-
-    -   The scenario to verify the `equals()` contract has been prepared.
-5.  `InstancesForEqualityCreated`
-
-    -   Two identical instances of the VO are created, using mocked dependencies if required.
-6.  `AssertionEvaluated`
-
-    -   The `equals()` comparison between the two instances has been performed.
-7.  ... (This repeats for all standard VO contract checks like `hashCode()` and constructor validation) ...
-8.  `TestExecutionFinished`
-
-    -   All standard contract verifications for this VO are complete.
-
-### 3. Reporting Phase Events
-
-*(This phase is common to all strategies and aggregates the results.)*
+## 3. Reporting Phase Events
+*(Aggregates results and identifies contract violations.)*
 
 1.  `ReportingStarted`
+    * Signals the start of result processing.
 
-    -   Signals the start of the final report generation after all tests have been executed.
 2.  `TestResultAggregated`
+    * A `TestResult` containing the status, duration, and any `ContractViolation` details is collected.
 
-    -   A single `TestResult` object from an execution phase has been received for aggregation. (This event occurs for each test).
-3.  `ReportGenerated`
+3.  `CoverageCalculated`
+    * (Optional) The framework calculates how many constraints defined in the Interface were actually exercised.
 
-    -   The final, user-facing report (e.g., console output) has been created from all aggregated results.
-4.  `TestRunCompleted`
+4.  `ReportGenerated`
+    * The final output is rendered.
 
-    -   The final event, signaling that the entire `Kontrakt` process has finished successfully.
+5.  `TestRunCompleted`
+    * The process terminates.
