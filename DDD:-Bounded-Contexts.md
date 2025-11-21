@@ -1,4 +1,4 @@
-# DDD: Bounded Contexts in Kontrakt
+# DDD: Bounded Contexts in Kontrakt v2.0
 
 The **Kontrakt** framework is architecturally divided into the following Bounded Contexts. Each context represents a clear separation of responsibilities, ensuring modularity and defining the boundaries of our domain models.
 
