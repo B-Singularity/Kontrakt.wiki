@@ -1,50 +1,55 @@
 # DDD: Bounded Contexts in Kontrakt
 
-The `Kontrakt` framework is architecturally divided into the following Bounded Contexts. Each context represents a clear separation of responsibilities, as identified through our Event Storming process.
+The **Kontrakt** framework is architecturally divided into the following Bounded Contexts. Each context represents a clear separation of responsibilities, ensuring modularity and defining the boundaries of our domain models.
 
----
+## 1. Discovery & Planning Context
 
-### 1. Discovery & Planning Context
+This context is responsible for analyzing the static structure of the codebase to determine *what* needs to be tested and *how* to construct the test environment.
 
-This context is responsible for understanding *what* needs to be tested and creating an execution plan.
+* **Core Responsibility:**
+    * **Classpath Scanning:** To scan user code for interfaces marked with `@Contract` and identify their corresponding **Implementation** classes (Concrete Classes).
+    * **Dependency Analysis:** To parse the constructors of the target implementations and build a dependency graph.
+    * **Plan Generation:** To produce a comprehensive `TestSpecification` (Blueprint) that details which class to test, which dependencies need to be mocked, and which strategies (Stateful vs. Stateless) apply.
 
-- **Core Responsibility:** To scan user code, discover all `Contracts` and `Test Targets` (including VOs), and build a comprehensive `TestSpecification` for each target.
+* **Primary Aggregate:** `TestSpecification`
+* **Ubiquitous Language:**
+    * `Contract` (Interface), `Implementation` (Concrete Class)
+    * `Test Target`, `DependencyMetadata`
+    * `TestSpecification`, `ImplementationFinder`
+* **Interactions:** Produces `TestSpecifications` to be consumed by the Execution Context.
 
-- **Primary Aggregate:** `TestSpecification`
+## 2. Execution Context
 
-- **Ubiquitous Language:** `Contract`, `Test Target`, `DiscoveredTestTarget`, `DependencyMetadata`, `TestSpecification`, `Classpath Scan`
+This context is the heart of the framework. It is no longer just a "runner" but a **Simulation Engine** that creates isolated, virtual ecosystems for each test scenario.
 
-- **Interactions:** Produces `TestSpecification`s to be consumed by the Execution Context.
+* **Core Responsibility:**
+    * **Micro-DI Simulation:** Acts as a lightweight, transient Dependency Injection container. It automatically instantiates the *Test Target* by resolving its constructor parameters without requiring external containers (like Spring).
+    * **Semantic Mocking Engine:** Dynamically creates test doubles based on the semantic role of the dependency:
+        * **Stateless Mocking (PBT):** For general dependencies, it generates return values based on constraints (`@IntRange`, `@Pattern`) using Property-Based Testing principles.
+        * **Stateful Faking (Semantic):** For repositories or dependencies marked with `@Stateful`, it creates in-memory implementations (Map-based) by analyzing method signatures (e.g., mapping `save()` to `put()`).
+    * **Ephemeral Lifecycle Management:** Enforces strict isolation by creating a **brand new object graph** for every single test scenario and **discarding** it immediately after execution. It ensures no state leaking occurs (No `tearDown` required).
 
----
+* **Primary Aggregate:** `TestExecution`
+* **Ubiquitous Language:**
+    * `TestContext` (Ephemeral), `TestExecution`
+    * `TestInstanceFactory` (The Micro-DI assembler)
+    * `StatefulFake`, `StatelessMock`
+    * `SmartMockEngine`, `ContextCleaner`
+    * `TestResult`, `AssertionRecord`
+* **Interactions:** Consumes `TestSpecifications` to instantiate targets and produces `TestResults`.
 
-### 2. Execution Context
+## 3. Reporting Context
 
-This context is the core engine of the framework, responsible for running all types of tests based on the plans from the Discovery & Planning Context.
+This context is responsible for aggregating the outcomes of the simulations and translating them into human-readable feedback.
 
-- **Core Responsibility:** This context fulfills the three core testing strategies of `Kontrakt`:
-    - **Fully Automated Boundary Testing:** Automatically generates and executes boundary tests based on constraint annotations (e.g., `@IntRange`) on a `Contract`.
+* **Core Responsibility:**
+    * **Result Aggregation:** Collects individual `TestResult` objects from the Execution Context.
+    * **Contract Verification:** logical analysis of whether the "Contract" (Interface constraints) was upheld during the execution.
+    * **Report Generation:** Produces the final output (Console, HTML, or IDE-friendly formats) summarizing pass/fail statistics, coverage, and contract violations.
 
-    - **Fully Automated Value Object Contract Testing:** Automatically generates and executes a standard suite of contract tests (equality, validation, etc.) for VOs marked with `@ValueObjectContract`.
-
-    - **Assisted Behavior Testing:** Prepares the test environment (DI, Mocks) and executes user-written test logic for behavior tests defined with `@KontraktFor` and `@KontraktTest`.
-
-- **Primary Aggregate:** `TestExecution`
-
-- **Ubiquitous Language:** `TestContext`, `TestExecution`, `Mock`, `DependencyInjection`, `TestScenarioExecutor`, `AssertionRecord`, `TestStatus`, `TestResult`
-
-- **Interactions:** Consumes `TestSpecification`s and produces `TestResult`s.
-
----
-
-### 3. Reporting Context
-
-This context is responsible for aggregating all results and presenting them to the user.
-
-- **Core Responsibility:** To consume all individual `TestResult`s and generate a final, human-readable `Report`.
-
-- **Primary Aggregate:** `TestRunReport`
-
-- **Ubiquitous Language:** `Report`, `RunSummary`, `Test Run`, `TestResult`, `TestStatus`
-
-- **Interactions:** Consumes `TestResult`s and produces the final user-facing output.
+* **Primary Aggregate:** `TestRunReport`
+* **Ubiquitous Language:**
+    * `TestRunReport`, `RunSummary`
+    * `ContractViolation`
+    * `TestStatus` (Passed, Failed, Error)
+* **Interactions:** Consumes `TestResults` and produces the final user-facing output.
