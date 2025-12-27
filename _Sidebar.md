@@ -1,5 +1,6 @@
 ### Welcome
 * [[Home]]
+* [[Project Status]]
 
 ### User Guide
 * [[Installation]]
