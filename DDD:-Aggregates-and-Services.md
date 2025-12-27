@@ -1,97 +1,91 @@
-# DDD: Aggregates and Services (v2.0)
+# DDD: Aggregates and Services (v2.1)
 
-This document provides a detailed blueprint of the core tactical patterns used within the **Kontrakt** framework. It serves as the single source of truth for the composition, responsibilities, and consistency rules of our domain's Aggregates and Domain Services.
+This document maps the core tactical patterns implementation within the **Kontrakt** framework. It serves as the source of truth for the responsibilities and consistency rules of our domain's Aggregates and Domain Services.
 
 ## Aggregates in Kontrakt
 
-Aggregates are clusters of domain objects that are treated as a single unit. They are responsible for enforcing consistency rules (invariants) via the Aggregate Root.
+Aggregates are clusters of domain objects treated as a single unit, ensuring consistency through the Aggregate Root.
 
 ### 1. The `TestSpecification` Aggregate
+*(Package: `discovery.domain.aggregate`)*
 
-* **Context:** Discovery & Planning Context
+* **Context:** Discovery & Planning
 * **Aggregate Root:** `TestSpecification`
-* **Responsibility:** To represent the complete, immutable "plan" or "blueprint" for testing a single **Test Target**. It acts as the bridge between the abstract Contract and the concrete Implementation.
-* **Core Behaviors (Methods):**
-    * `getTargetClass()`: Returns the concrete implementation class (e.g., `RecruitServiceImpl`) to be instantiated.
-    * `getContractInterface()`: Returns the interface defining the constraints (e.g., `RecruitService`).
-    * `getDependencyPlan()`: Returns a prioritized list of dependencies and their resolved strategies (e.g., "UserRepo -> StatefulFake", "Clock -> Frozen").
-* **Invariants:**
-    * A `TestSpecification` must map exactly one Contract to exactly one Implementation.
-    * All constructor parameters of the target must have a resolved mocking strategy.
+* **Responsibility:** Represents the immutable "Blueprint" for testing a single **Test Target**. It binds the target class to a specific **Test Mode** and defines the dependency graph required for instantiation.
 * **Composition:**
-    * `TargetMetadata` (Value Object)
-    * List of `DependencyStrategy` (Value Objects)
+    * `DiscoveredTestTarget` (Value Object): Metadata about the SUT (System Under Test).
+    * `DependencyMetadata` (Value Object): Defines strategy (`Real`, `Mock`, `Fake`) per constructor parameter.
+    * `TestMode` (Value Object): `ContractAuto` (Interface testing) or `UserScenario`.
+* **Invariants:**
+    * A specification must have at least one valid `TestMode`.
+    * All constructor dependencies must be resolved to a specific strategy.
 
 ### 2. The `TestExecution` Aggregate
+*(Package: `execution.domain.aggregate`)*
 
-* **Context:** Execution Context
+* **Context:** Execution
 * **Aggregate Root:** `TestExecution`
-* **Responsibility:** To manage the **Ephemeral Lifecycle** of a simulation. It orchestrates the creation, execution, and immediate destruction of the test environment to prevent state leaking.
-* **Collaborators (Services Used):**
-    * **`TestInstanceFactory`:** To perform Micro-DI and assemble the target instance.
-    * **`SmartMockEngine`:** To generate Semantic Fakes or Stateless Mocks.
-    * **`ContextCleaner`:** To forcibly reset global states (ThreadLocal/Static) after execution.
-* **Core Behaviors (Methods):**
-    * `simulate(scenario)`:
-        1.  Creates a fresh **EphemeralContext**.
-        2.  Delegates to `TestInstanceFactory` to wire the object graph.
-        3.  Executes the scenario logic.
-        4.  Records the `TestResult`.
-        5.  **Discards** the Context and triggers `ContextCleaner`.
-    * `getResult()`: Returns the immutable result.
+* **Responsibility:** Orchestrates the **Dynamic Lifecycle** of a test run. It manages the state transition from initialization -> execution -> result calculation, ensuring complete isolation.
+* **Collaborators (Services):**
+    * **`TestInstanceFactory`:** To assemble the object graph.
+    * **`TestScenarioExecutor`:** To run the logic.
+* **Core Behaviors:**
+    * `execute()`:
+        1.  Validates state (Atomic check to prevent re-execution).
+        2.  Creates an **EphemeralTestContext** via the Factory.
+        3.  Delegates logic to `TestScenarioExecutor`.
+        4.  Compiles `AssertionRecord`s into a `TestResult`.
+        5.  **Discards** the context (Scope termination).
 * **Invariants:**
-    * Each execution must occur in a completely new memory scope (Heap Isolation).
-    * No reference to the Target or Dependencies shall be retained after `simulate()` completes.
-* **Composition:**
-    * `EphemeralContext` (Entity - The disposable container)
-    * `TestResult` (Value Object)
-    * `CallLog` (Value Object - For verification)
-
-### 3. The `TestRunReport` Aggregate
-
-* **Context:** Reporting Context
-* **Aggregate Root:** `TestRunReport`
-* **Responsibility:** To collect all `TestResults` and provide a final summary, analyzing **Contract Violations**.
-* **Core Behaviors (Methods):**
-    * `addResult(result)`: Adds a result.
-    * `analyzeViolations()`: Aggregates common failure patterns (e.g., "The 'IntRange' constraint was violated in 5 scenarios").
-* **Composition:**
-    * List of `TestResult`
-    * `RunSummary` (Value Object)
+    * An execution instance is single-use (cannot be re-run).
+    * Exceptions during execution must be captured as `ExecutionError`, not crashed.
 
 ---
 
 ## Domain Services in Kontrakt
 
-Domain Services are stateless operations that encapsulate domain logic that doesn't naturally belong to a single Aggregate.
+Stateless services that encapsulate domain logic involving multiple aggregates or complex algorithms.
 
 ### 1. Discovery Services
 
 * **`TestDiscoverer`**
-    * **Responsibility:** Scans the classpath to find interfaces marked with `@Contract`.
-* **`ImplementationFinder` (New)**
-    * **Responsibility:** A heuristic service that locates the concrete implementation for a given interface. It applies rules like "Name matching (`*Impl`)" or "Single Implementation detection" to pair Contracts with Targets.
+    * **Responsibility:** Coordinates the classpath scanning and specification creation. It uses the `ClasspathScanner` (Adapter) to find candidates and applies `ComplianceStrategy` to filter them.
 
-### 2. Execution Services
+* **`ComplianceStrategy` (Policy)**
+    * **Implementations:** `InterfaceContractStrategy`, `ClassDataContractStrategy`
+    * **Responsibility:** Determines **if** a class is testable and **how** it should be tested. It acts as the "Gatekeeper" of the framework.
 
-* **`TestInstanceFactory` (New / Core Engine)**
-    * **Responsibility:** The **Micro-DI Assembler**. It analyzes the constructor of a Target Class, requests the appropriate Fakes/Mocks from the `SmartMockEngine`, and instantiates the Target. It replaces the need for Spring's ApplicationContext.
+### 2. Execution Services (The Engine)
 
-* **`SmartMockEngine` (Renamed)**
-    * **Responsibility:** A decision-making engine for Test Doubles.
-    * **Strategies:**
-        * *Semantic Strategy:* Creates `StatefulFake` (Map-backed) for Repositories.
-        * *Generative Strategy:* Creates `StatelessMock` (PBT-backed) for general services based on `@Contract` constraints.
+* **`TestInstanceFactory` (The Assembler)**
+    * **Responsibility:** Acts as a **Micro-DI Container**.
+    * **Logic:**
+        * Recursively resolves constructor parameters.
+        * **Circular Dependency Detection:** Tracks the `dependencyPath` to prevent StackOverflow.
+        * Delegates generation to `FixtureGenerator` or `MockingEngine`.
 
-* **`ContextCleaner` (New)**
-    * **Responsibility:** A cleanup service that resets aggressive global states that GC cannot handle, such as `SecurityContextHolder`, `MDC`, or Static Mocks.
+* **`FixtureGenerator` (The Generator)**
+    * **Responsibility:** The brain of the **Generative Testing** system. It coordinates various `TypeGenerator`s to produce random but valid data.
+    * **Key Logic:**
+        * **Recursive Control:** Uses `GenerationContext` to manage recursion depth.
+        * **Delegation:** Routes requests to `ObjectGenerator`, `CollectionTypeGenerator`, `NumericTypeGenerator`, etc.
 
-* **`TestScenarioExecutor` (Strategy Interface)**
-    * **Implementations:**
-        * **`ImplicitScenarioExecutor`:** Generates and runs PBT inputs based on interface constraints (No user code).
-        * **`ExplicitSpecExecutor`:** Executes user-defined methods in a `.kt` Spec file, injecting the auto-wired components.
+* **`ConstructorComplianceExecutor` (The Defender)**
+    * **Responsibility:** Executes specialized scenarios for `@DataContract`.
+    * **Logic:**
+        * **Sanity Check:** Can I create the object with valid data?
+        * **Defense Check:** Does the constructor throw exceptions when I inject invalid data (e.g., `null` for non-nullables)?
+
+* **`Validator` Services**
+    * **`ContractConfigurationValidator` (Static):** Performs "Pre-flight checks" on annotations (e.g., ensuring `@Min < @Max`).
+    * **`ContractValidator` (Dynamic):** Verifies that runtime values satisfy the constraints defined in `@Contract`.
+
+* **`TestScenarioExecutor` (The Runner)**
+    * **Responsibility:** Executes the actual test logic against the prepared `EphemeralTestContext`.
+    * **Logic:** Freezes the `Clock` to ensure deterministic execution of time-sensitive tests.
 
 ### 3. Reporting Services
 
-* **`ReportGenerator`**
-    * **Responsibility:** Formats the `TestRunReport` into human-readable outputs (Console, HTML, JUnit XML).
+* **`TestResult` (Output Artifact)**
+    * **Responsibility:** While technically a Value Object, it acts as the carrier of the final verdict.
+    * **Composition:** Contains the `Target`, `TestStatus` (`Passed`, `AssertionFailed`, `ExecutionError`), and a detailed list of `AssertionRecord`s.
