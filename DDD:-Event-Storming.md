@@ -1,113 +1,92 @@
-# DDD: Event Storming (Event Sequence) v2.1
-**Refining the Simulation Engine with Recursive Generation & Strategy Patterns**
+# DDD: Event Storming (Event Sequence) v3.0
+**Standalone Execution Ecosystem & Data-Rich Reporting**
 
-This document maps the domain events within the **Kontrakt** framework. It builds upon the v2.0 philosophy of "Ephemeral Contexts" while incorporating the concrete implementation of the **Fixture Generator System** and **Compliance Strategies**.
+This document maps the domain events for the **Kontrakt Standalone Framework**. It defines how the framework starts by itself, runs tests automatically, synthesizes executable code snippets, and filters reports based on user policy.
 
-## 1. Discovery Phase Events
-*(This phase finds what to test and maps interfaces to implementations using Strategies.)*
+## 1. Discovery & Initialization Phase
+*(This phase boots the framework, loads user settings, and finds what to test.)*
 
-1.  **`TestRunInitiated`**
-    * The initial event when a user or tool initiates a test run via the JUnit Platform (`KontraktTestEngine`).
+1.  **`KontraktLauncherInvoked`** **[Entry Point]**
+    * **Description:** The framework is started by the CLI, Gradle Plugin, or IDE.
+    * **Data:** Target classes to test, path to the configuration file.
 
-2.  **`ClasspathScanned`**
-    * Signals that the `TestDiscoverer` has begun scanning the classpath (using ClassGraph).
+2.  **`ReportingConfigurationLoaded`**
+    * **Description:** The framework loads the user's preference for reporting (e.g., "Show only failures", "Enable code snapshot").
+    * **Outcome:** A `ReportingConfiguration` object is ready to use.
 
-3.  **`ComplianceStrategySelected`** **[Core Logic]**
-    * The framework iterates through registered strategies to decide the testability of a class.
-    * *Branch A:* `ClassDataContractStrategy` selects classes annotated with `@DataContract`.
-    * *Branch B:* `InterfaceContractStrategy` selects interfaces annotated with `@Contract`.
-    * *Branch C:* **Skip** (No matching strategy found).
+3.  **`TestRunInitialized`**
+    * **Description:** The framework creates a blank "Report Card" (`KontraktTestRun`) to track the entire session.
+    * **Data:** Run ID, Start Time.
 
-4.  **`TestSpecificationRegistered`**
-    * A `TestSpecification` (Blueprint) is created, binding the **Target Class** with its determined **Strategy**, and is registered to the `TestDescriptor` tree.
+4.  **`ClasspathScanned`**
+    * **Description:** The `TestDiscoverer` looks through the project files to find classes marked with `@KontraktTest` or `@Contract`.
 
-5.  **`DiscoveryFinished`**
-    * Signals that the scanning process is complete and the execution plan is finalized.
+5.  **`ComplianceStrategySelected`**
+    * **Description:** The framework decides how to test each found class (e.g., "Check Data Structure" vs "Check Interface Behavior").
+
+6.  **`ExecutionPlanFinalized`**
+    * **Description:** A final list of `TestScenario`s is sorted and ready to run.
 
 ---
 
-## 2. Execution Phase Events (per Test Target)
-*(This phase creates the simulation. Events follow the specific strategy selected in Phase 1.)*
+## 2. Execution Phase (The Simulation Loop)
 
-### Common Lifecycle: The Ephemeral Context
-*(All strategies share this setup/teardown sequence.)*
-
+### Context Setup
 1.  **`ScenarioStarted`**
-    * The JUnit Engine triggers the execution of a specific `TestDescriptor`.
+    * **Description:** The framework picks the next test case from the list.
 
-2.  **`EphemeralContextCreated`**
-    * A brand new, isolated `TestContext` is initialized in the heap memory to hold the Object Graph.
+2.  **`IsolatedContextCreated`**
+    * **Description:** A clean, isolated memory space is allocated for this specific test to prevent side effects.
 
-3.  **`ConfigurationValidated`** **[New]**
-    * **Pre-flight Check:** `ContractConfigurationValidator` checks for logical errors in annotations (e.g., mutually exclusive rules like `@Positive` & `@Negative` on the same field).
-    * *Outcome:* If invalid, the test fails immediately with `KontraktConfigurationException`.
+3.  **`ConfigurationValidated`**
+    * **Description:** The framework checks annotations for logical errors (e.g., ensuring a number isn't required to be both positive and negative).
 
-4.  **`TimeFrozen`**
-    * The global `Clock` provider is fixed to a deterministic instant (start of execution) to ensure `TimeTypeGenerator` produces consistent values.
+4.  **`DependencyTreeAnalyzed`** & **`FixtureGenerated`**
+    * **Description:** The framework identifies what objects the test target needs and automatically generates them.
 
-5.  **`DependencyGraphTraversed`** **[New]**
-    * The `TestInstanceFactory` begins analyzing the constructor of the Target Class.
-    * **Recursion Control:** The `GenerationContext` tracks visited types. If a circular dependency is detected (e.g., A -> B -> A), a `RecursiveGenerationFailedException` is thrown to prevent StackOverflow.
+5.  **`TargetInstantiated`**
+    * **Description:** The test target object is created using the generated parts.
 
-6.  **`GeneratorSelected`**
-    * The `FixtureGenerator` routes the dependency creation request to a specific implementation:
-    * *Terminal:* `Numeric`, `String`, `Boolean`, `Time` generators.
-    * *Recursive:* `Object` (for nested DTOs), `Collection`, `SealedType` generators.
+### Verification & Snapshotting
+6.  **`InteractionSimulated`**
+    * **Description:** The framework executes the method or intercepts calls using a proxy.
 
-7.  **`TargetInstantiated`**
-    * The Target Class is created using the fully generated dependency graph and registered in the context.
+7.  **`ContractViolated` / `AssertionFailed`**
+    * **Description:**
+        * *Violation:* The business logic rule (Contract) was broken.
+        * *Failure:* A simple value check failed.
 
-### Strategy A: Data Contract Verification (Stateful)
-*(Triggered for `@DataContract` classes to verify state integrity.)*
+8.  **`SnapshotSynthesized`** **[Core Feature]**
+    * **Description:** If enabled by config, the framework reconstructs the executed method and parameters into a **copy-pasteable code string**.
+    * **Purpose:** Allows the developer to see exactly what code was executed during the automatic test.
 
-8.  **`ConstructorComplianceChecked`** **[New]**
-    * The `ConstructorComplianceExecutor` performs a two-step validation:
-    * *Step 1 (Sanity):* Injects **valid** generated data to ensure the instance is created successfully.
-    * *Step 2 (Defense):* Intentionally injects **invalid** data (e.g., `null` for non-nullable, out-of-range values) to verify the constructor throws the expected exceptions.
+9.  **`CaseResultRecorded`**
+    * **Description:** The result (Status, Time, Seed, Snapshot) is saved to the main report card. (Everything is saved here regardless of filtering.)
 
-9.  **`AssertionRecorded`**
-    * The result of the compliance check is saved as an `AssertionRecord` (Status: `PASSED` or `FAILED`).
-
-### Strategy B: Interface Contract Simulation (Behavioral)
-*(Triggered for `@Contract` interfaces to verify behavioral constraints.)*
-
-8.  **`ProxyIntercepted`**
-    * Method calls to the interface are intercepted by the `MockingEngine` (Proxy).
-
-9.  **`ConstraintValidated`**
-    * The `ContractValidator` checks if the arguments provided to the method match the `@Contract` annotations (e.g., `@Min`, `@NotBlank`).
-
-10. **`BehaviorSimulated`**
-    * The framework executes the method logic (or delegates to a Mock/Spy).
-
-11. **`AssertionRecorded`**
-    * Any violation of the contract or unexpected exception is captured as an `AssertionRecord`.
-
-### Common Teardown
-*(Occurs immediately after any strategy finishes.)*
-
-12. **`GlobalStateCleaned`**
-    * The framework resets any `ThreadLocal` variables or static mocks.
-
-13. **`ContextDiscarded`**
-    * The `EphemeralTestContext` reference is dropped, making the entire object graph eligible for Garbage Collection. **No state is preserved.**
+### Teardown
+10. **`ContextDiscarded`**
+    * **Description:** The memory space used for this test is immediately discarded to free up resources.
 
 ---
 
-## 3. Reporting Phase Events
-*(Aggregates results and identifies contract violations.)*
+## 3. Reporting & Export Phase
+*(The framework processes the results and shows them to the user.)*
 
-1.  **`ResultAggregated`**
-    * The `TestExecution` service collects all `AssertionRecord` objects generated during the session.
+1.  **`ResultFiltered`**
+    * **Description:** Before showing output, the framework checks the `ReportingConfiguration`.
+    * **Logic:** If the policy is "FAILURES_ONLY" and the test passed, this event hides the output from the console (but keeps it in the file).
 
-2.  **`StatusDetermined`**
-    * The framework derives the final `TestStatus`:
-    * **`Passed`**: All records are `PASSED`.
-    * **`AssertionFailed`**: At least one record is `FAILED` (contains Expected vs. Actual).
-    * **`ExecutionError`**: A runtime exception (e.g., `GenerationFailedException`) occurred.
+2.  **`RealTimeViewUpdated`**
+    * **ConsoleAdapter:** Prints the filtered result text with colors.
+    * **IDEAdapter:** Sends a special message to update the IDE's UI tree.
 
-3.  **`ReportGenerated`**
-    * A immutable `TestResult` value object is created.
+3.  **`TestRunFinished`**
+    * **Description:** All test scenarios have been processed.
 
-4.  **`TestRunCompleted`**
-    * The `KontraktTestEngine` notifies the JUnit Platform of the final outcome.
+4.  **`ReportExported`**
+    * **Console:** Prints a final summary (Total, Failed, Time).
+    * **File:** Exports the full raw data to `TEST-kontrakt.xml` (for CI servers).
+    * **Artifact:** Saves `kontrakt-result.json` (The complete data source).
+
+5.  **`ProcessTerminated`**
+    * **Description:** The Launcher exits with a status code (0 for Success, 1 for Failure) to signal the build tool.
