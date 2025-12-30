@@ -15,7 +15,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Outcome:** A `ReportingConfiguration` object is ready to use.
 
 3.  **`TestRunInitialized`**
-    * **Description:** The framework creates a blank "Report Card" (`KontraktTestRun`) to track the entire session.
+    * **Description:** The framework creates a blank "Report Card" (`TestRun`) to track the entire session.
     * **Data:** Run ID, Start Time.
 
 4.  **`ClasspathScanned`**
@@ -35,7 +35,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 1.  **`ScenarioStarted`**
     * **Description:** The framework picks the next test case from the list.
 
-2.  **`IsolatedContextCreated`**
+2.  **`EphemeralContextCreated`**
     * **Description:** A clean, isolated memory space is allocated for this specific test to prevent side effects.
 
 3.  **`ConfigurationValidated`**
@@ -60,8 +60,8 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Description:** If enabled by config, the framework reconstructs the executed method and parameters into a **copy-pasteable code string**.
     * **Purpose:** Allows the developer to see exactly what code was executed during the automatic test.
 
-9.  **`CaseResultRecorded`**
-    * **Description:** The result (Status, Time, Seed, Snapshot) is saved to the main report card. (Everything is saved here regardless of filtering.)
+9.  **`AssertionRecorded`**
+    * **Description:** The `AssertionRecord` (Status, Time, Seed, Snapshot) is saved to the main `TestRun`. (Everything is saved here regardless of filtering.)
 
 ### Teardown
 10. **`ContextDiscarded`**
