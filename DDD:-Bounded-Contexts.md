@@ -11,7 +11,7 @@ This context is responsible for "Preparing the Mission." It analyzes the codebas
     * **Launcher Entry Point:** The `Launcher` receives arguments (CLI/Gradle) and triggers the discovery process, replacing the JUnit Platform.
     * **Scoped Scanning:** Scans the target scope (`All`, `Packages`, `Classes`) using `ClassGraph` to locate candidates.
     * **Strategy Selection:** Dynamically assigns a `ComplianceStrategy` to each candidate:
-        * `InterfaceContractStrategy`: For behavioral testing of interfaces.
+        * **`InterfaceContractStrategy`**: For **Automated Contract Verification** of interfaces (ensuring implementation compliance).
         * `ClassDataContractStrategy`: For state testing of data classes.
     * **Dependency Mapping:** Analyzes constructors to build a `DependencyMetadata` graph, deciding whether dependencies should be Mocked, Faked, or Real.
     * **Blueprint Creation:** Produces immutable `TestSpecification` aggregates that serve as instructions for the Execution Context.
@@ -34,16 +34,23 @@ This context is the heart of the framework. It operates as a **Generative Simula
     * **Automated Fixture Generation:** A powerful sub-system (`FixtureGenerator`) that creates complex object graphs automatically (Recursive, Constraint-based).
     * **Ephemeral Lifecycle Management:** Creates a strictly isolated `EphemeralContext` for each run. **It ensures immediate destruction** of the context after execution to support high-throughput testing.
     * **Micro-DI Assembly:** The `TestInstanceFactory` acts as an internal assembler, building the Target and its generated dependencies on the fly.
-    * **Compliance Validation:**
-        * **Static:** `ConfigurationValidator` ensures annotations are logically consistent.
-        * **Dynamic:** `ContractValidator` verifies runtime behavior and state integrity.
+
+    > ### 🛡️ **CORE LOGIC: Contract & Compliance Validation**
+    > This is the defining responsibility where the "Kontrakt" is strictly enforced. It is not just about running code, but about **verifying invariants**.
+    > * **Static Integrity (`ConfigurationValidator`):**
+    >     * Ensures annotations and specifications are logically consistent before any execution begins.
+    > * **Dynamic Behavior (`ContractValidator`):**
+    >     * **Runtime Verification:** Intercepts method calls and state changes to verify they adhere to the assigned `ComplianceStrategy`.
+    >     * **Invariant Checks:** Validates that `Purity`, `Idempotency`, and `State Constraints` are maintained throughout the lifecycle.
+    >     * **Output:** Generates the raw pass/fail data that forms the basis of the final report.
+
     * **Event Emission:** Instead of holding results, it immediately converts execution data into lightweight `TestResultEvent` DTOs and publishes them to the Reporting Context.
 
 * **Primary Aggregate:** `TestExecution` (Process-oriented)
 * **Ubiquitous Language:**
     * `EphemeralContext`, `TestInstanceFactory`
     * `FixtureGenerator`, `GenerationRequest`, `RecursiveGenerator`
-    * `ValidationRule`, `ConstructorCompliance`
+    * **`ContractValidator`**, **`ComplianceCheck`**, **`Invariant`**
     * `Scenario Control`
 * **Interactions:** Consumes `TestSpecifications` and **emits** events to the Reporting Context via channels.
 
