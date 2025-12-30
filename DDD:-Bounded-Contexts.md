@@ -1,23 +1,24 @@
-# DDD: Bounded Contexts in Kontrakt v2.1
+# DDD: Bounded Contexts in Kontrakt v3.0
 
-The **Kontrakt** framework is architecturally divided into the following Bounded Contexts. These boundaries reflect the separation between static analysis, dynamic simulation, and result aggregation.
+The **Kontrakt** framework is architecturally divided into the following Bounded Contexts. These boundaries reflect the separation between **Static Analysis** (Discovery), **Dynamic Simulation** (Execution), and **Data-Rich Diagnosis** (Reporting).
 
 ## 1. Discovery & Planning Context
 *(Package: `discovery`)*
 
-This context is responsible for analyzing the static structure of the codebase to determine *what* is testable and *how* to test it using specific strategies.
+This context is responsible for "Preparing the Mission." It analyzes the codebase to determine *what* to test and *how*, driven by the standalone Launcher.
 
 * **Core Responsibilities:**
+    * **Launcher Entry Point:** The `Launcher` receives arguments (CLI/Gradle) and triggers the discovery process, replacing the JUnit Platform.
     * **Scoped Scanning:** Scans the target scope (`All`, `Packages`, `Classes`) using `ClassGraph` to locate candidates.
     * **Strategy Selection:** Dynamically assigns a `ComplianceStrategy` to each candidate:
         * `InterfaceContractStrategy`: For behavioral testing of interfaces.
         * `ClassDataContractStrategy`: For state testing of data classes.
-    * **Dependency Mapping:** Analyzes constructors to build a `DependencyMetadata` graph, deciding whether dependencies should be Mocked (Stateless), Faked (Stateful), or Real (Environment).
+    * **Dependency Mapping:** Analyzes constructors to build a `DependencyMetadata` graph, deciding whether dependencies should be Mocked, Faked, or Real.
     * **Blueprint Creation:** Produces immutable `TestSpecification` aggregates that serve as instructions for the Execution Context.
 
 * **Primary Aggregate:** `TestSpecification`
 * **Ubiquitous Language:**
-    * `ScanScope`, `ClasspathScanner`
+    * `Launcher`, `ScanScope`, `ClasspathScanner`
     * `ComplianceStrategy`, `Contract`, `DataContract`
     * `TestSpecification`, `DiscoveredTestTarget`
 * **Interactions:** Produces `TestSpecifications` consumed by the Execution Context.
@@ -30,42 +31,43 @@ This context is responsible for analyzing the static structure of the codebase t
 This context is the heart of the framework. It operates as a **Generative Simulation Engine** that combines automatic fixture generation with isolated execution environments.
 
 * **Core Responsibilities:**
-    * **Automated Fixture Generation:** A powerful sub-system (`FixtureGenerator`) that creates complex object graphs automatically.
-        * **Recursive Generation:** Handles nested objects and prevents infinite loops via `GenerationContext`.
-        * **Constraint Satisfaction:** Generates random values that satisfy annotations (`@Pattern`, `@Size`, `@IntRange`).
-        * **Polymorphic Resolution:** Automatically selects concrete subtypes for `Sealed Classes`.
-    * **Ephemeral Lifecycle Management:** Creates a strictly isolated `EphemeralTestContext` for each run, ensuring a "clean slate" (Heap Isolation) for every scenario.
-    * **Micro-DI Assembly:** The `TestInstanceFactory` acts as an on-the-fly Dependency Injection container, assembling the Target and its generated dependencies.
+    * **Automated Fixture Generation:** A powerful sub-system (`FixtureGenerator`) that creates complex object graphs automatically (Recursive, Constraint-based).
+    * **Ephemeral Lifecycle Management:** Creates a strictly isolated `EphemeralContext` for each run. **It ensures immediate destruction** of the context after execution to support high-throughput testing.
+    * **Micro-DI Assembly:** The `TestInstanceFactory` acts as an internal assembler, building the Target and its generated dependencies on the fly.
     * **Compliance Validation:**
-        * **Static:** `ContractConfigurationValidator` ensures annotations are logically consistent.
-        * **Dynamic:** `ConstructorComplianceExecutor` and `ContractValidator` verify runtime behavior and state integrity.
+        * **Static:** `ConfigurationValidator` ensures annotations are logically consistent.
+        * **Dynamic:** `ContractValidator` verifies runtime behavior and state integrity.
+    * **Event Emission:** Instead of holding results, it immediately converts execution data into lightweight `TestResultEvent` DTOs and publishes them to the Reporting Context.
 
-* **Primary Aggregate:** `TestExecution`
+* **Primary Aggregate:** `TestExecution` (Process-oriented)
 * **Ubiquitous Language:**
-    * `EphemeralTestContext`, `TestInstanceFactory`
+    * `EphemeralContext`, `TestInstanceFactory`
     * `FixtureGenerator`, `GenerationRequest`, `RecursiveGenerator`
     * `ValidationRule`, `ConstructorCompliance`
-    * `AssertionRecord`
-* **Interactions:** Consumes `TestSpecifications` and produces detailed `AssertionRecord` lists.
+    * `Scenario Control`
+* **Interactions:** Consumes `TestSpecifications` and **emits** events to the Reporting Context via channels.
 
 ---
 
-## 3. Reporting Context
-*(Package: `execution.domain.vo` & `adapter.junit`)*
+## 3. Reporting Context (Diagnosis & Export)
+*(Package: `reporting`)* **[Major Update]**
 
-This context is responsible for aggregating the granular assertions from the simulation and translating them into a standardized verdict.
+This context is responsible for **Analysis, Filtering, and Exporting**. It decouples the heavy object graph from the results and provides a customizable view for the user.
 
 * **Core Responsibilities:**
-    * **Result Aggregation:** Collects `AssertionRecord` objects from the execution phase.
-    * **Verdict determination:** Applies logic to determine the final `TestStatus`:
-        * **Passed:** All assertions passed.
-        * **AssertionFailed:** A logical breach of the contract (Expected vs Actual).
-        * **ExecutionError:** An unexpected runtime crash (e.g., Generation failure).
-    * **JUnit Integration:** Maps the internal `TestResult` domain object to the JUnit Platform's `TestExecutionResult`, allowing integration with IDEs and CI/CD tools.
+    * **Async Event Consumption:** Listens to the high-speed event channel from the Execution Context.
+    * **Session Aggregation:** Maintains the `TestRun` aggregate, collecting all `AssertionRecords` to calculate final statistics (Total, Failed, Time).
+    * **Code Synthesis (Snapshotting):** Reconstructs the executed method and parameters into a copy-pasteable **Synthetic Snapshot** string for debugging.
+    * **Policy-Based Filtering:** Applies the `ReportingConfiguration` (e.g., "FAILURES_ONLY") to separate what is *stored* from what is *shown* (View vs Storage).
+    * **Multi-Channel Export:** Adapts the final output to various formats:
+        * **Console:** ANSI-colored, filtered text output.
+        * **File:** Full XML/JSON dump for CI/CD integration.
+        * **IDE:** Real-time UI updates (e.g., TeamCity messages).
 
-* **Primary Aggregate:** `TestResult`
+* **Primary Aggregate:** `TestRun`
 * **Ubiquitous Language:**
-    * `TestResult`, `TestStatus`
-    * `AssertionRecord` (Expected, Actual, Message)
-    * `ExecutionError`, `ContractViolation`
-* **Interactions:** Consumes the output of `TestExecution` and publishes the final report to the external world.
+    * `TestRun`, `ReportingConfiguration`
+    * `AssertionRecord` (with Seed & Snapshot)
+    * `Synthetic Snapshot`, `TestResultEvent`
+    * `View vs Storage`
+* **Interactions:** Consumes events from Execution and publishes the final report to external I/O (Console, File).
