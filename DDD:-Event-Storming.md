@@ -1,4 +1,4 @@
-# DDD: Event Storming (Event Sequence) v3.0
+# DDD: Event Storming (Event Sequence) v3.1
 **Standalone Execution Ecosystem & Data-Rich Reporting**
 
 This document maps the domain events for the **Kontrakt Standalone Framework**. It defines how the framework starts by itself, runs tests automatically, synthesizes executable code snippets, and filters reports based on user policy.
@@ -11,7 +11,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Data:** Target classes to test, path to the configuration file.
 
 2.  **`ReportingConfigurationLoaded`**
-    * **Description:** The framework loads the user's preference for reporting (e.g., "Show only failures", "Enable code snapshot").
+    * **Description:** The framework loads the user's preference for reporting (e.g., "Archive Mode", "Verbose Level").
     * **Outcome:** A `ReportingConfiguration` object is ready to use.
 
 3.  **`TestRunInitialized`**
@@ -22,7 +22,8 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Description:** The `TestDiscoverer` looks through the project files to find classes marked with `@KontraktTest` or `@Contract`.
 
 5.  **`ComplianceStrategySelected`**
-    * **Description:** The framework decides how to test each found class (e.g., "Check Data Structure" vs "Check Interface Behavior").
+    * **Description:** The framework decides how to test each found class and **parses annotations into `ContractClause` objects** (The "Laws").
+    * **Outcome:** Strategies are assigned (e.g., `InterfaceContractStrategy`).
 
 6.  **`ExecutionPlanFinalized`**
     * **Description:** A final list of `TestScenario`s is sorted and ready to run.
@@ -51,17 +52,18 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 6.  **`InteractionSimulated`**
     * **Description:** The framework executes the method or intercepts calls using a proxy.
 
-7.  **`ContractViolated` / `AssertionFailed`**
-    * **Description:**
-        * *Violation:* The business logic rule (Contract) was broken.
-        * *Failure:* A simple value check failed.
+7.  **`ContractViolated` / `AssertionFailed`** **[Updated]**
+    * **Description:** A violation is detected. The framework captures:
+        * **Attribution:** Who caused it? (Class, Method, **Parameter**).
+        * **Error Code:** Assigns a machine-readable code (e.g., `CONTRACT.RANGE.MAX_EXCEEDED`).
+        * **Values:** Captures `Input`, `Actual`, and `Expected` values.
 
 8.  **`SnapshotSynthesized`** **[Core Feature]**
     * **Description:** If enabled by config, the framework reconstructs the executed method and parameters into a **copy-pasteable code string**.
     * **Purpose:** Allows the developer to see exactly what code was executed during the automatic test.
 
-9.  **`AssertionRecorded`**
-    * **Description:** The `AssertionRecord` (Status, Time, Seed, Snapshot) is saved to the main `TestRun`. (Everything is saved here regardless of filtering.)
+9.  **`AssertionRecorded`** **[Updated]**
+    * **Description:** The `AssertionRecord` is saved. It now explicitly contains the **`ContractClause` object** (The Law) and the **`ViolationDetails`** (The Fact) separately.
 
 ### Teardown
 10. **`ContextDiscarded`**
@@ -73,20 +75,26 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 *(The framework processes the results and shows them to the user.)*
 
 1.  **`ResultFiltered`**
-    * **Description:** Before showing output, the framework checks the `ReportingConfiguration`.
-    * **Logic:** If the policy is "FAILURES_ONLY" and the test passed, this event hides the output from the console (but keeps it in the file).
+    * **Description:** Before showing output, the framework checks the `ReportingConfiguration` (e.g., "FAILURES_ONLY").
 
-2.  **`RealTimeViewUpdated`**
-    * **ConsoleAdapter:** Prints the filtered result text with colors.
+2.  **`FailureCardRendered`** **[New Event]**
+    * **Description:** For failed tests, the raw data is formatted into a structured **"Failure Card"**.
+    * **Logic:**
+        * Maps the `ContractClause` to a human-readable "Expected Behavior" section.
+        * Highlights the **Responsibility (Attribution)**.
+        * Embeds the **Error Code** and **Synthetic Snapshot**.
+
+3.  **`RealTimeViewUpdated`**
+    * **ConsoleAdapter:** Prints the **Failure Card** (with deep links to files) and updates the progress bar.
     * **IDEAdapter:** Sends a special message to update the IDE's UI tree.
 
-3.  **`TestRunFinished`**
+4.  **`TestRunFinished`**
     * **Description:** All test scenarios have been processed.
 
-4.  **`ReportExported`**
-    * **Console:** Prints a final summary (Total, Failed, Time).
-    * **File:** Exports the full raw data to `TEST-kontrakt.xml` (for CI servers).
-    * **Artifact:** Saves `kontrakt-result.json` (The complete data source).
+5.  **`ReportExported`** **[Updated]**
+    * **Console:** Prints a final summary (Total, Failed, Time) and a link to the HTML report.
+    * **File (Archive):** Saves `kontrakt-result.json` containing the **Machine-Readable Schema** (for CI/CD statistics).
+    * **File (View):** Generates `index.html` (SPA) for deep analysis.
 
-5.  **`ProcessTerminated`**
+6.  **`ProcessTerminated`**
     * **Description:** The Launcher exits with a status code (0 for Success, 1 for Failure) to signal the build tool.
