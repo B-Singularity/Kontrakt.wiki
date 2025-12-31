@@ -52,7 +52,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 6.  **`InteractionSimulated`**
     * **Description:** The framework executes the method or intercepts calls using a proxy.
 
-7.  **`ContractViolated` / `AssertionFailed`** **[Updated]**
+7.  **`ContractViolated` / `AssertionFailed`** 
     * **Description:** A violation is detected. The framework captures:
         * **Attribution:** Who caused it? (Class, Method, **Parameter**).
         * **Error Code:** Assigns a machine-readable code (e.g., `CONTRACT.RANGE.MAX_EXCEEDED`).
@@ -62,7 +62,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Description:** If enabled by config, the framework reconstructs the executed method and parameters into a **copy-pasteable code string**.
     * **Purpose:** Allows the developer to see exactly what code was executed during the automatic test.
 
-9.  **`AssertionRecorded`** **[Updated]**
+9.  **`AssertionRecorded`** 
     * **Description:** The `AssertionRecord` is saved. It now explicitly contains the **`ContractClause` object** (The Law) and the **`ViolationDetails`** (The Fact) separately.
 
 ### Teardown
@@ -91,7 +91,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 4.  **`TestRunFinished`**
     * **Description:** All test scenarios have been processed.
 
-5.  **`ReportExported`** **[Updated]**
+5.  **`ReportExported`** 
     * **Console:** Prints a final summary (Total, Failed, Time) and a link to the HTML report.
     * **File (Archive):** Saves `kontrakt-result.json` containing the **Machine-Readable Schema** (for CI/CD statistics).
     * **File (View):** Generates `index.html` (SPA) for deep analysis.
