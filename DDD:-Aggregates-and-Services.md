@@ -42,7 +42,7 @@ Aggregates are clusters of domain objects treated as a single unit, ensuring con
     * An execution instance is single-use (cannot be re-run).
     * The `EphemeralContext` must never leak outside the `execute()` scope.
 
-### 3. The `TestRun` Aggregate **[New]**
+### 3. The `TestRun` Aggregate 
 *(Package: `reporting.domain.aggregate`)*
 
 * **Context:** Reporting
@@ -71,7 +71,7 @@ Stateless services that encapsulate domain logic involving multiple aggregates o
     * **Responsibility:** Coordinates the classpath scanning and specification creation.
     * **Logic:** Uses `ClasspathScanner` to find candidates and delegates to `StrategySelector` to assign the correct `ComplianceStrategy`.
 
-* **`ClauseParser`** **[New]**
+* **`ClauseParser`**
     * **Responsibility:** The translator that converts raw Java/Kotlin Annotations into domain-rich **`ContractClause`** objects.
     * **Logic:**
         * Maps `@IntRange(min=1)` -> `ContractClause(subject="param", predicate="range", params={min=1})`.
@@ -105,7 +105,7 @@ Stateless services that encapsulate domain logic involving multiple aggregates o
 
 ### 3. Reporting Services
 
-* **`FailureCardRenderer`** **[New]**
+* **`FailureCardRenderer`** 
     * **Responsibility:** Transforms raw `AssertionRecord` data into the structured "Failure Card" visualization for the Console.
     * **Logic:**
         * Applies ANSI coloring.
