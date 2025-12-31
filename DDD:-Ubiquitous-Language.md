@@ -8,7 +8,7 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 | Term | Definition | Aliases / Related Terms |
 | :--- | :--- | :--- |
 | **Launcher** | The entry point that boots the framework without JUnit. It accepts arguments and triggers the scanning process. | `KontraktLauncher` |
-| **Contract Clause** | **[New]** An immutable object representing a single rule derived from an annotation (e.g., `@IntRange`). It contains the `Subject`, `Predicate`, and `Parameters`. | `The Law`, `Clause` |
+| **Contract Clause** | An immutable object representing a single rule derived from an annotation (e.g., `@IntRange`). It contains the `Subject`, `Predicate`, and `Parameters`. | `The Law`, `Clause` |
 | **Contract** | An interface marked with `@Contract` defining behavioral constraints using multiple `ContractClauses`. | `Behavioral Contract` |
 | **Data Contract** | A class marked with `@DataContract` defining data integrity constraints. | `State Contract` |
 | **Scan Scope** | The boundary within which the framework searches for contracts (e.g., `All`, `Packages`, `Classes`). | `Search Scope` |
