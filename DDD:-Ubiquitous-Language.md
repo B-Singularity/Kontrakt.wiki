@@ -34,7 +34,7 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 | Term | Definition | Aliases / Related Terms |
 | :--- | :--- | :--- |
 | **Ephemeral Context** | A short-lived `Entity` holding the live Object Graph (Target + Dependencies) for a single test run. It must be discarded immediately after execution. | `TestContext`, `Sandbox` |
-| **TestResultEvent** | **[New]** An asynchronous DTO emitted immediately after execution, containing the raw result data to be consumed by the Reporting Context. | `Result Payload` |
+| **TestResultEvent** | An asynchronous DTO emitted immediately after execution, containing the raw result data to be consumed by the Reporting Context. | `Result Payload` |
 | **Scenario Control** | The interface enabling the definition of stubbing behavior (e.g., `every { ... } returns ...`) within a test. | `Stubbing API` |
 | **Configuration Validator** | A "Pre-flight Check" service that ensures annotations are logically consistent *before* execution. | `Static Validator` |
 | **Contract Validator** | The runtime service that verifies if a value complies with the `ContractClause`. | `Runtime Validator` |
@@ -45,9 +45,9 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 
 | Term | Definition | Aliases / Related Terms |
 | :--- | :--- | :--- |
-| **Failure Card** | **[New]** The structured visual representation of a failure, separating "Expected Behavior" (Law) from "Actual Violation" (Fact). | `Console Card` |
-| **Error Code** | **[New]** A machine-readable, hierarchical identifier for the failure type (e.g., `CONTRACT.RANGE.MAX_EXCEEDED`). Used for statistics and CI. | `Violation Code` |
-| **Attribution** | **[New]** The explicit identification of the responsible party: Class, Method, and **Parameter**. | `Responsibility`, `Culprit` |
+| **Failure Card** | The structured visual representation of a failure, separating "Expected Behavior" (Law) from "Actual Violation" (Fact). | `Console Card` |
+| **Error Code** | A machine-readable, hierarchical identifier for the failure type (e.g., `CONTRACT.RANGE.MAX_EXCEEDED`). Used for statistics and CI. | `Violation Code` |
+| **Attribution** | The explicit identification of the responsible party: Class, Method, and **Parameter**. | `Responsibility`, `Culprit` |
 | **Contract Clause (View)** | The "Expected" section of the report. It displays the human-readable rule derived from the annotation. | `Expected Behavior` |
 | **Violation Details** | The "Actual" section of the report. It contains the specific `Input`, `Actual Value`, and `Expected Value` that caused the failure. | `Actual Violation` |
 | **Synthetic Snapshot** | A generated string of executable code that reconstructs the exact method call and arguments used in a test. | `Code Snippet`, `Reproduction` |
