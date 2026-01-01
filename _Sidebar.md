@@ -6,6 +6,7 @@
 * [[Installation]]
 * [[Quick Start (5-Minute Tutorial)]]
 * [[Core Features]]
+* [[Logic Flow]]
 
 ### Philosophy & Design
 * [[The Philosophy of Kontrakt]]
