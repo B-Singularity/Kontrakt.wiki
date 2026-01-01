@@ -39,3 +39,35 @@ TestSpecification (Value Object)
   └── dependencyMetadata: Map<Param, Strategy>
 
 
+[ INPUT: TestSpecification ]
+      │
+      ▼
+┌──────────────────────────────────────────────────────────────┐
+│  TestInstanceFactory                                         │
+│  (The Assembler)                                             │
+└──────────────────────────────────────────────────────────────┘
+      │
+      ▼
+┌── RECURSIVE RESOLUTION LOOP ─────────────────────────────────┐
+│                                                              │
+│  [Check Dependency Strategy]                                 │
+│                                                              │
+│  PATH A: MOCKING (Strategy == MOCK)                          │
+│  ┌──────────────────────┐                                    │
+│  │ MockingEngine        │──> Create Dynamic Proxy            │
+│  └──────────────────────┘                                    │
+│                                                              │
+│  PATH B: GENERATION (Strategy == REAL)                       │
+│  ┌──────────────────────┐    ┌─────────────────────────┐     │
+│  │ FixtureGenerator     │───>│ TypeGenerator (Router)  │     │
+│  └──────────────────────┘    └─────────────────────────┘     │
+│             ▲                             │                  │
+│             └────── (Recursion) ──────────┘                  │
+│                                                              │
+└──────────────────────────────────────────────────────────────┘
+      │
+      ▼
+[ OUTPUT ARTIFACT ]
+EphemeralTestContext
+  ├── targetInstance: Object (Ready to run)
+  └── generatedFixtures: Map<String, Object>
