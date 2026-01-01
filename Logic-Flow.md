@@ -38,6 +38,7 @@ TestSpecification (Value Object)
   ├── contractClauses: List<ContractClause>
   └── dependencyMetadata: Map<Param, Strategy>
 
+***
 
 [ INPUT: TestSpecification ]
       │
