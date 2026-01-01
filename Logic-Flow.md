@@ -44,7 +44,7 @@ TestSpecification (Value Object)
 
 **Goal**: Create an executable EphemeralTestContext from the specification using Generative Logic.
 
----
+---------------------------------------------------------------------------------------------------
 
 [ INPUT: TestSpecification ]
       │
