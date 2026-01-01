@@ -38,9 +38,13 @@ TestSpecification (Value Object)
   ├── contractClauses: List<ContractClause>
   └── dependencyMetadata: Map<Param, Strategy>
 
+---
+
 ## 2. Assembly Phase (The Fabrication)
 
 **Goal**: Create an executable EphemeralTestContext from the specification using Generative Logic.
+
+---
 
 [ INPUT: TestSpecification ]
       │
@@ -75,9 +79,13 @@ EphemeralTestContext
   ├── targetInstance: Object (Ready to run)
   └── generatedFixtures: Map<String, Object>
 
+---
+
 ## 3. Execution Phase (The Simulation)
 
 Goal: Execute the target behavior and validate the results using the DefaultScenarioExecutor.
+
+---
 
 [ INPUT: EphemeralTestContext ]
       │
