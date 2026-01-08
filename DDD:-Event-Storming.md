@@ -1,7 +1,7 @@
 # DDD: Event Storming (Event Sequence) v3.3
-**Standalone Execution Ecosystem & Centralized Result Resolution**
+**Standalone Execution Ecosystem, Centralized Result Resolution & Smart Diagnostics**
 
-This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)** and explicitly distinguishes between **User Configuration Errors** and **Framework Internal Bugs**.
+This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)**, explicitly distinguishes between **User Configuration Errors** and **Framework Internal Bugs**, and includes the **Smart Stack Trace Filtering** pipeline.
 
 ## 1. Discovery & Initialization Phase
 *(This phase boots the framework, loads user settings, and finds what to test.)*
@@ -11,7 +11,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Data:** Target classes to test, path to the configuration file.
 
 2.  **`ReportingConfigurationLoaded`**
-    * **Description:** The framework loads user preferences (e.g., "Trace Mode", "Archive Mode").
+    * **Description:** The framework loads user preferences (e.g., "Trace Mode", "Archive Mode", "Verbosity").
     * **Outcome:** A `ReportingConfiguration` object is ready.
 
 3.  **`TestRunInitialized`**
@@ -45,11 +45,11 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 4.  **FAILURE BRANCH (Terminal Events)**
     * **Case A: `SetupFailedByUserConfiguration`**
         * **Condition:** Known issues like `CircularDependencyException`, `InvalidAnnotation`, or `ConstructorException`.
-        * **Meaning:** "Your code or configuration prevents the test from starting."
+        * **Blame:** **USER**.
         * **Action:** Skips Phase 2. Marks result as **Setup Failure**.
     * **Case B: `FrameworkInternalErrorDetected`**
         * **Condition:** Unexpected runtime exceptions (e.g., `NullPointerException` inside framework logic, `IndexOutOfBounds`).
-        * **Meaning:** "The framework crashed due to an internal bug."
+        * **Blame:** **FRAMEWORK**.
         * **Action:** Skips Phase 2. Marks result as **Internal Error**.
         * **Payload:** Includes a "Please Report This Bug" flag.
 
@@ -74,40 +74,47 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
         * **On Failure:** Performs deep stack trace analysis to find the exact crash line.
         * **On Success:** Performs "Lazy" lookup (Method Name only) unless `TraceMode` is active.
 
-10. **`SnapshotSynthesized`**
+10. **`StackTraceFiltered`** **[Core Feature - ADR-020]**
+    * **Description:** The framework programmatically removes internal noise from the exception stack trace.
+    * **Policy:**
+        * **Standard Mode:** Removes `execution.*`, `reflect.*`, `sun.*` frames.
+        * **Debug Mode:** Keeps full trace for internal debugging.
+
+11. **`SnapshotSynthesized`**
     * **Description:** The framework reconstructs the executed arguments into a copy-pasteable code string.
 
-11. **`ResultNormalized`**
-    * **Description:** The interceptor wraps the raw outcome into a standardized `AssertionRecord`.
+12. **`ResultNormalized`**
+    * **Description:** The interceptor wraps the sanitized data into a standardized `AssertionRecord`.
+    * **Data:** Contains the *Filtered Trace*, *Blame Category*, and *Coordinates*.
 
 ### Teardown
-12. **`ContextDiscarded`**
+13. **`ContextDiscarded`**
     * **Description:** The `EphemeralTestContext` is destroyed to prevent test pollution.
 
 ---
 
 ## 3. Reporting & Export Phase
-*(The framework processes the normalized results and assigns blame.)*
+*(The framework processes the normalized results and presents them based on Blame.)*
 
 1.  **`ResultFiltered`**
     * **Description:** Applies user policies (e.g., "Hide Successes").
 
 2.  **`FailureCardRendered`**
     * **Description:** Formats the raw data into a structured visualization.
-    * **Logic (Blame Assignment):**
-        * **Assertion Failure:** Show Expected vs Actual.
-        * **Setup Failure (User):** Show the Configuration Error (e.g., "Circular Ref at User -> Order").
-        * **Internal Error (Framework):** Show **"💥 KONTRAKT INTERNAL ERROR"** banner with a GitHub Issue link.
+    * **Logic (Blame Assignment Presentation):**
+        * **Assertion Failure (User):** Renders "Expected vs Actual" diff.
+        * **Setup Failure (User):** Renders "Configuration Error" with a hint (e.g., "Circular Ref at User -> Order").
+        * **Internal Error (Framework):** Renders **"💥 KONTRAKT INTERNAL ERROR"** banner with a GitHub Issue link and specific version info.
 
 3.  **`RealTimeViewUpdated`**
-    * **Console:** Prints the Failure Card.
-    * **IDE:** Sends service messages for UI tree updates.
+    * **Console:** Prints the Failure Card with ANSI colors.
+    * **IDE:** Sends service messages (e.g., `##teamcity[...]`) with the *Filtered Stack Trace* to ensure the IDE links to User Code, not Framework Code.
 
 4.  **`TestRunFinished`**
     * **Description:** All scenarios processed.
 
 5.  **`ReportExported`**
-    * Generates `kontrakt-result.json` and `index.html`.
+    * **Description:** Generates `kontrakt-result.json` and `index.html`.
 
 6.  **`ProcessTerminated`**
-    * Exits with status code 0 or 1.
+    * **Description:** Exits with status code 0 (Success) or 1 (Failure).
