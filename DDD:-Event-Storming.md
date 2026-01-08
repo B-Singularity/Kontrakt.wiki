@@ -1,7 +1,7 @@
-# DDD: Event Storming (Event Sequence) v3.1
-**Standalone Execution Ecosystem & Data-Rich Reporting**
+# DDD: Event Storming (Event Sequence) v3.2
+**Standalone Execution Ecosystem & Centralized Result Resolution**
 
-This document maps the domain events for the **Kontrakt Standalone Framework**. It defines how the framework starts by itself, runs tests automatically, synthesizes executable code snippets, and filters reports based on user policy.
+This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)** where Setup and Execution are strictly separated to distinguish between configuration errors and logic failures.
 
 ## 1. Discovery & Initialization Phase
 *(This phase boots the framework, loads user settings, and finds what to test.)*
@@ -11,90 +11,97 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Data:** Target classes to test, path to the configuration file.
 
 2.  **`ReportingConfigurationLoaded`**
-    * **Description:** The framework loads the user's preference for reporting (e.g., "Archive Mode", "Verbose Level").
-    * **Outcome:** A `ReportingConfiguration` object is ready to use.
+    * **Description:** The framework loads user preferences (e.g., "Trace Mode", "Archive Mode").
+    * **Outcome:** A `ReportingConfiguration` object is ready.
 
 3.  **`TestRunInitialized`**
-    * **Description:** The framework creates a blank "Report Card" (`TestRun`) to track the entire session.
-    * **Data:** Run ID, Start Time.
+    * **Description:** The framework creates a blank "Report Card" (`TestRun`) to track the session.
 
 4.  **`ClasspathScanned`**
-    * **Description:** The `TestDiscoverer` looks through the project files to find classes marked with `@KontraktTest` or `@Contract`.
+    * **Description:** The `TestDiscoverer` scans scope to find `@KontraktTest` or `@Contract` candidates.
 
 5.  **`ComplianceStrategySelected`**
-    * **Description:** The framework decides how to test each found class and **parses annotations into `ContractClause` objects** (The "Laws").
-    * **Outcome:** Strategies are assigned (e.g., `InterfaceContractStrategy`).
+    * **Description:** The framework assigns strategies (e.g., `InterfaceContractStrategy`) and parses annotations into `ContractClause` objects.
 
 6.  **`ExecutionPlanFinalized`**
-    * **Description:** A final list of `TestScenario`s is sorted and ready to run.
+    * **Description:** A final list of `TestSpecification`s is sorted and ready to run.
 
 ---
 
-## 2. Execution Phase (The Simulation Loop)
+## 2. The Execution Lifecycle (Two-Phase Strategy)
 
-### Context Setup
+### Phase 1: Setup (The Assembly)
+*(Orchestrated by `KontraktTestEngine`. Failure here means the test never runs.)*
+
 1.  **`ScenarioStarted`**
-    * **Description:** The framework picks the next test case from the list.
+    * **Description:** The engine picks the next specification.
 
-2.  **`EphemeralContextCreated`**
-    * **Description:** A clean, isolated memory space is allocated for this specific test to prevent side effects.
+2.  **`DependencyGraphAnalyzed`**
+    * **Description:** `TestInstanceFactory` determines required dependencies and strategies (Real vs Mock).
 
-3.  **`ConfigurationValidated`**
-    * **Description:** The framework checks annotations for logical errors (e.g., ensuring a number isn't required to be both positive and negative).
+3.  **`FixtureGenerationAttempted`**
+    * **Description:** The `FixtureGenerator` attempts to create objects, handling internal fallbacks (Real -> Mock).
 
-4.  **`DependencyTreeAnalyzed`** & **`FixtureGenerated`**
-    * **Description:** The framework identifies what objects the test target needs and automatically generates them.
+4.  **`SetupFailed`** **[Terminal Event - ADR-020]**
+    * **Description:** Critical Failure. The framework failed to construct the environment (e.g., `CircularDependency`, `ConstructionError`).
+    * **Action:** The flow skips Phase 2 immediately.
+    * **Data:** Points to the Class Constructor or Definition as the error source.
 
-5.  **`TargetInstantiated`**
-    * **Description:** The test target object is created using the generated parts.
+5.  **`EphemeralContextReady`**
+    * **Description:** Success. The `EphemeralTestContext` is fully instantiated and ready for the Execution Phase.
 
-### Verification & Snapshotting
-6.  **`InteractionSimulated`**
-    * **Description:** The framework executes the method or intercepts calls using a proxy.
+### Phase 2: Execution (The Run)
+*(Orchestrated by `ResultResolverInterceptor`. Failures here are Logic/Assertion errors.)*
 
-7.  **`ContractViolated` / `AssertionFailed`** 
-    * **Description:** A violation is detected. The framework captures:
-        * **Attribution:** Who caused it? (Class, Method, **Parameter**).
-        * **Error Code:** Assigns a machine-readable code (e.g., `CONTRACT.RANGE.MAX_EXCEEDED`).
-        * **Values:** Captures `Input`, `Actual`, and `Expected` values.
+6.  **`InterceptorChainEntered`**
+    * **Description:** Control is passed to the `ResultResolverInterceptor`.
 
-8.  **`SnapshotSynthesized`** **[Core Feature]**
-    * **Description:** If enabled by config, the framework reconstructs the executed method and parameters into a **copy-pasteable code string**.
-    * **Purpose:** Allows the developer to see exactly what code was executed during the automatic test.
+7.  **`InteractionSimulated`**
+    * **Description:** The `DefaultScenarioExecutor` invokes the target method via reflection.
 
-9.  **`AssertionRecorded`** 
-    * **Description:** The `AssertionRecord` is saved. It now explicitly contains the **`ContractClause` object** (The Law) and the **`ViolationDetails`** (The Fact) separately.
+8.  **`ExceptionCaught`** / **`ExecutionFinished`**
+    * **Description:** The interceptor catches any thrown exception (Failure) or receives a return value (Success).
+
+9.  **`CoordinatesMined`** **[Core Feature - ADR-020]**
+    * **Description:** `ExceptionUtils` analyzes the stack trace or reflection data to find the exact **File and Line Number**.
+    * **Policy:**
+        * **On Failure:** Performs deep stack trace analysis to find the exact crash line.
+        * **On Success:** Performs "Lazy" lookup (Method Name only) unless `TraceMode` is active.
+
+10. **`SnapshotSynthesized`**
+    * **Description:** The framework reconstructs the executed arguments into a copy-pasteable code string.
+
+11. **`ResultNormalized`**
+    * **Description:** The interceptor wraps the raw outcome into a standardized `AssertionRecord` containing the Status, Coordinates, and Snapshot.
 
 ### Teardown
-10. **`ContextDiscarded`**
-    * **Description:** The memory space used for this test is immediately discarded to free up resources.
+12. **`ContextDiscarded`**
+    * **Description:** The `EphemeralTestContext` is destroyed to prevent test pollution.
 
 ---
 
 ## 3. Reporting & Export Phase
-*(The framework processes the results and shows them to the user.)*
+*(The framework processes the normalized results.)*
 
 1.  **`ResultFiltered`**
-    * **Description:** Before showing output, the framework checks the `ReportingConfiguration` (e.g., "FAILURES_ONLY").
+    * **Description:** Applies user policies (e.g., "Hide Successes").
 
-2.  **`FailureCardRendered`** **[New Event]**
-    * **Description:** For failed tests, the raw data is formatted into a structured **"Failure Card"**.
+2.  **`FailureCardRendered`**
+    * **Description:** Formats the raw data into a structured visualization.
     * **Logic:**
-        * Maps the `ContractClause` to a human-readable "Expected Behavior" section.
-        * Highlights the **Responsibility (Attribution)**.
-        * Embeds the **Error Code** and **Synthetic Snapshot**.
+        * **Responsibility:** Class/Method Name.
+        * **Location:** The **Mined Coordinates** (File:Line) for IDE navigation.
+        * **Cause:** "Setup Failure" (Phase 1) vs "Assertion Failure" (Phase 2).
 
 3.  **`RealTimeViewUpdated`**
-    * **ConsoleAdapter:** Prints the **Failure Card** (with deep links to files) and updates the progress bar.
-    * **IDEAdapter:** Sends a special message to update the IDE's UI tree.
+    * **Console:** Prints the Failure Card.
+    * **IDE:** Sends service messages for UI tree updates.
 
 4.  **`TestRunFinished`**
-    * **Description:** All test scenarios have been processed.
+    * **Description:** All scenarios processed.
 
-5.  **`ReportExported`** 
-    * **Console:** Prints a final summary (Total, Failed, Time) and a link to the HTML report.
-    * **File (Archive):** Saves `kontrakt-result.json` containing the **Machine-Readable Schema** (for CI/CD statistics).
-    * **File (View):** Generates `index.html` (SPA) for deep analysis.
+5.  **`ReportExported`**
+    * Generates `kontrakt-result.json` and `index.html`.
 
 6.  **`ProcessTerminated`**
-    * **Description:** The Launcher exits with a status code (0 for Success, 1 for Failure) to signal the build tool.
+    * Exits with status code 0 or 1.
