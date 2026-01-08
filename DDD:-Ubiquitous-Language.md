@@ -49,7 +49,8 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 
 | Term | Definition | Aliases / Related Terms |
 | :--- | :--- | :--- |
-| **Setup Failure** | A specific failure type indicating the framework could not create the test environment (Phase 1). Distinct from a logic failure. | `Configuration Error`, `DI Failure` |
+| **Setup Failure** | A failure in Phase 1 caused by **User Configuration** (e.g., Circular Dependency). The user must fix their code. | `Config Error` |
+| **Internal Error** | A crash caused by a **Framework Bug** (e.g., Uncaught NPE). The framework developer must fix this. Distinct from Setup Failure. | `System Crash`, `Bug` |
 | **Source Coordinate** | A value object containing `FileName` and `LineNumber`. Guaranteed to be present for Failures; lazily calculated for Successes. | `File:Line`, `Location` |
 | **Lazy Resolution** | The optimization strategy where successful tests only resolve coordinates if `Trace Mode` is active. | `Conditional Metadata` |
 | **Failure Card** | The structured visual representation of a failure, separating "Expected Behavior" (Law) from "Actual Violation" (Fact). | `Console Card` |
