@@ -1,7 +1,7 @@
-# DDD: Event Storming (Event Sequence) v3.2
+# DDD: Event Storming (Event Sequence) v3.3
 **Standalone Execution Ecosystem & Centralized Result Resolution**
 
-This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)** where Setup and Execution are strictly separated to distinguish between configuration errors and logic failures.
+This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)** and explicitly distinguishes between **User Configuration Errors** and **Framework Internal Bugs**.
 
 ## 1. Discovery & Initialization Phase
 *(This phase boots the framework, loads user settings, and finds what to test.)*
@@ -31,7 +31,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 ## 2. The Execution Lifecycle (Two-Phase Strategy)
 
 ### Phase 1: Setup (The Assembly)
-*(Orchestrated by `KontraktTestEngine`. Failure here means the test never runs.)*
+*(Orchestrated by `KontraktTestEngine`. This phase builds the environment.)*
 
 1.  **`ScenarioStarted`**
     * **Description:** The engine picks the next specification.
@@ -42,10 +42,16 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 3.  **`FixtureGenerationAttempted`**
     * **Description:** The `FixtureGenerator` attempts to create objects, handling internal fallbacks (Real -> Mock).
 
-4.  **`SetupFailed`** **[Terminal Event - ADR-020]**
-    * **Description:** Critical Failure. The framework failed to construct the environment (e.g., `CircularDependency`, `ConstructionError`).
-    * **Action:** The flow skips Phase 2 immediately.
-    * **Data:** Points to the Class Constructor or Definition as the error source.
+4.  **FAILURE BRANCH (Terminal Events)**
+    * **Case A: `SetupFailedByUserConfiguration`**
+        * **Condition:** Known issues like `CircularDependencyException`, `InvalidAnnotation`, or `ConstructorException`.
+        * **Meaning:** "Your code or configuration prevents the test from starting."
+        * **Action:** Skips Phase 2. Marks result as **Setup Failure**.
+    * **Case B: `FrameworkInternalErrorDetected`**
+        * **Condition:** Unexpected runtime exceptions (e.g., `NullPointerException` inside framework logic, `IndexOutOfBounds`).
+        * **Meaning:** "The framework crashed due to an internal bug."
+        * **Action:** Skips Phase 2. Marks result as **Internal Error**.
+        * **Payload:** Includes a "Please Report This Bug" flag.
 
 5.  **`EphemeralContextReady`**
     * **Description:** Success. The `EphemeralTestContext` is fully instantiated and ready for the Execution Phase.
@@ -72,7 +78,7 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
     * **Description:** The framework reconstructs the executed arguments into a copy-pasteable code string.
 
 11. **`ResultNormalized`**
-    * **Description:** The interceptor wraps the raw outcome into a standardized `AssertionRecord` containing the Status, Coordinates, and Snapshot.
+    * **Description:** The interceptor wraps the raw outcome into a standardized `AssertionRecord`.
 
 ### Teardown
 12. **`ContextDiscarded`**
@@ -81,17 +87,17 @@ This document maps the domain events for the **Kontrakt Standalone Framework**. 
 ---
 
 ## 3. Reporting & Export Phase
-*(The framework processes the normalized results.)*
+*(The framework processes the normalized results and assigns blame.)*
 
 1.  **`ResultFiltered`**
     * **Description:** Applies user policies (e.g., "Hide Successes").
 
 2.  **`FailureCardRendered`**
     * **Description:** Formats the raw data into a structured visualization.
-    * **Logic:**
-        * **Responsibility:** Class/Method Name.
-        * **Location:** The **Mined Coordinates** (File:Line) for IDE navigation.
-        * **Cause:** "Setup Failure" (Phase 1) vs "Assertion Failure" (Phase 2).
+    * **Logic (Blame Assignment):**
+        * **Assertion Failure:** Show Expected vs Actual.
+        * **Setup Failure (User):** Show the Configuration Error (e.g., "Circular Ref at User -> Order").
+        * **Internal Error (Framework):** Show **"💥 KONTRAKT INTERNAL ERROR"** banner with a GitHub Issue link.
 
 3.  **`RealTimeViewUpdated`**
     * **Console:** Prints the Failure Card.
