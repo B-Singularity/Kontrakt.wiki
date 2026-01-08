@@ -1,6 +1,5 @@
 # DDD: Bounded Contexts in Kontrakt (v3.2)
 
-**Updated for ADR-019 & ADR-020**
 
 The **Kontrakt** framework is architecturally divided into the following Bounded Contexts. These boundaries reflect the separation between **Static Analysis** (Discovery), **Two-Phase Simulation** (Execution), and **Data-Rich Diagnosis** (Reporting).
 
