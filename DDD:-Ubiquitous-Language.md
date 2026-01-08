@@ -1,6 +1,6 @@
-# DDD: Ubiquitous Language for Kontrakt (v3.2)
+# DDD: Ubiquitous Language for Kontrakt (v3.3)
 
-**Updated for ADR-020**
+**Updated for ADR-020 & Smart Diagnostics**
 
 This document defines the official, shared vocabulary used throughout the `Kontrakt` project. It reflects the architecture of the **Discovery**, **Generation**, **Execution**, and **Reporting** bounded contexts.
 
@@ -39,6 +39,7 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 | **Phase 2: Execution** | The lifecycle phase where the fully assembled test target is invoked and verified. Controlled by the Interceptor Chain. | `Runtime Phase`, `Driving` |
 | **Result Resolver** | The **Central Brain** interceptor at the top of the chain. It catches all unhandled exceptions and normalizes them into `AssertionRecords`. | `ResultResolverInterceptor`, `Safety Net` |
 | **Coordinate Mining** | The process of analyzing a Stack Trace or Context to extract the exact **File Name** and **Line Number** of an event. | `Source Mapping`, `Trace Analysis` |
+| **Stack Trace Filter** | The logic that programmatically removes internal framework frames (e.g., `execution.*`, `reflect.*`) to reduce noise in the final report. | `Trace Sanitizer` |
 | **Ephemeral Context** | A short-lived `Entity` holding the live Object Graph (Target + Dependencies) for a single test run. | `TestContext`, `Sandbox` |
 | **Scenario Executor** | The terminal component that performs the actual `method.invoke()`. It is now stateless and throws exceptions raw (does not catch). | `DefaultScenarioExecutor`, `The Runner` |
 | **Contract Validator** | The runtime service that verifies if a value complies with the `ContractClause`. | `Runtime Validator` |
@@ -49,8 +50,9 @@ This document defines the official, shared vocabulary used throughout the `Kontr
 
 | Term | Definition | Aliases / Related Terms |
 | :--- | :--- | :--- |
-| **Setup Failure** | A failure in Phase 1 caused by **User Configuration** (e.g., Circular Dependency). The user must fix their code. | `Config Error` |
-| **Internal Error** | A crash caused by a **Framework Bug** (e.g., Uncaught NPE). The framework developer must fix this. Distinct from Setup Failure. | `System Crash`, `Bug` |
+| **Blame Assignment** | The logic determining whether a failure is the **User's fault** or a **Framework bug**. | `Responsibility`, `Fault Attribution` |
+| **Setup Failure** | A failure in Phase 1 caused by **User Configuration** (e.g., Circular Dependency). The user must fix their code. | `Config Error`, `User Fault` |
+| **Internal Error** | A crash caused by a **Framework Bug** (e.g., Uncaught NPE). The framework developer must fix this. Reported with a "Report Bug" banner. | `System Crash`, `Framework Fault` |
 | **Source Coordinate** | A value object containing `FileName` and `LineNumber`. Guaranteed to be present for Failures; lazily calculated for Successes. | `File:Line`, `Location` |
 | **Lazy Resolution** | The optimization strategy where successful tests only resolve coordinates if `Trace Mode` is active. | `Conditional Metadata` |
 | **Failure Card** | The structured visual representation of a failure, separating "Expected Behavior" (Law) from "Actual Violation" (Fact). | `Console Card` |
