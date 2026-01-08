@@ -1,7 +1,5 @@
 # DDD: Ubiquitous Language for Kontrakt (v3.3)
 
-**Updated for ADR-020 & Smart Diagnostics**
-
 This document defines the official, shared vocabulary used throughout the `Kontrakt` project. It reflects the architecture of the **Discovery**, **Generation**, **Execution**, and **Reporting** bounded contexts.
 
 ## 1. Initialization & Discovery
