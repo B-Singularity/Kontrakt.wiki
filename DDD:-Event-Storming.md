@@ -1,120 +1,105 @@
 # DDD: Event Storming (Event Sequence) v3.3
 **Standalone Execution Ecosystem, Centralized Result Resolution & Smart Diagnostics**
 
-This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)**, explicitly distinguishes between **User Configuration Errors** and **Framework Internal Bugs**, and includes the **Smart Stack Trace Filtering** pipeline.
+This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)** and explicitly distinguishes between **User Configuration Errors** (`KontraktConfigurationException`) and **Framework Internal Bugs** (`KontraktInternalException`).
 
 ## 1. Discovery & Initialization Phase
-*(This phase boots the framework, loads user settings, and finds what to test.)*
+*(This phase boots the framework and uses `TestDiscoverer` to create specifications.)*
 
 1.  **`KontraktLauncherInvoked`** **[Entry Point]**
-    * **Description:** The framework is started by the CLI, Gradle Plugin, or IDE.
-    * **Data:** Target classes to test, path to the configuration file.
+    * **Description:** The framework is started (CLI/Gradle).
+    * **Actor:** `KontraktTestEngine`.
 
-2.  **`ReportingConfigurationLoaded`**
-    * **Description:** The framework loads user preferences (e.g., "Trace Mode", "Archive Mode", "Verbosity").
-    * **Outcome:** A `ReportingConfiguration` object is ready.
+2.  **`ClasspathScanned`**
+    * **Description:** `ClasspathScanner` finds classes annotated with `@KontraktTest` or interfaces with `@Contract`.
+    * **Source:** `TestDiscovererImpl.kt`.
 
-3.  **`TestRunInitialized`**
-    * **Description:** The framework creates a blank "Report Card" (`TestRun`) to track the session.
+3.  **`DependencyStrategiesResolved`**
+    * **Description:** `TestDiscoverer` determines the `MockingStrategy` (Real, StatelessMock, StatefulFake) for each parameter.
+    * **Artifact:** `DependencyMetadata`.
 
-4.  **`ClasspathScanned`**
-    * **Description:** The `TestDiscoverer` scans scope to find `@KontraktTest` or `@Contract` candidates.
+4.  **`TestSpecificationCreated`**
+    * **Description:** A valid `TestSpecification` aggregate is assembled with the Target and its `TestMode`.
+    * **Source:** `TestSpecification.create()`.
 
-5.  **`ComplianceStrategySelected`**
-    * **Description:** The framework assigns strategies (e.g., `InterfaceContractStrategy`) and parses annotations into `ContractClause` objects.
-
-6.  **`ExecutionPlanFinalized`**
-    * **Description:** A final list of `TestSpecification`s is sorted and ready to run.
+5.  **`TestDescriptorRegistered`**
+    * **Description:** The specification is converted into a `KontraktTestDescriptor` for the execution engine.
+    * **Source:** `KontraktTestEngine.discover()`.
 
 ---
 
 ## 2. The Execution Lifecycle (Two-Phase Strategy)
 
 ### Phase 1: Setup (The Assembly)
-*(Orchestrated by `KontraktTestEngine`. This phase builds the environment.)*
+*(Orchestrated by `TestExecution` calling `TestInstanceFactory`. Failure here is fatal.)*
 
-1.  **`ScenarioStarted`**
-    * **Description:** The engine picks the next specification.
+1.  **`ExecutionAttemptStarted`**
+    * **Description:** `TestExecution.execute()` is called. The `AtomicBoolean` lock is set.
 
-2.  **`DependencyGraphAnalyzed`**
-    * **Description:** `TestInstanceFactory` determines required dependencies and strategies (Real vs Mock).
+2.  **`InstanceFactoryInvoked`**
+    * **Description:** `TestInstanceFactory.create(spec)` begins building the object graph.
 
-3.  **`FixtureGenerationAttempted`**
-    * **Description:** The `FixtureGenerator` attempts to create objects, handling internal fallbacks (Real -> Mock).
+3.  **`RecursiveGenerationAttempted`**
+    * **Description:** `FixtureGenerator` tries to generate dependencies (Strings, Primitives, Objects).
+    * **Logic:** Uses `GenerationContext` to track recursion history.
 
 4.  **FAILURE BRANCH (Terminal Events)**
-    * **Case A: `SetupFailedByUserConfiguration`**
-        * **Condition:** Known issues like `CircularDependencyException`, `InvalidAnnotation`, or `ConstructorException`.
+    * **Case A: `SetupFailedByUser`**
+        * **Condition:** `KontraktConfigurationException` is thrown (e.g., Circular Dependency, Invalid Annotation).
         * **Blame:** **USER**.
-        * **Action:** Skips Phase 2. Marks result as **Setup Failure**.
-    * **Case B: `FrameworkInternalErrorDetected`**
-        * **Condition:** Unexpected runtime exceptions (e.g., `NullPointerException` inside framework logic, `IndexOutOfBounds`).
+        * **Action:** Execution halts. `TestStatus.ExecutionError` is set.
+    * **Case B: `SetupFailedByFramework`**
+        * **Condition:** `KontraktInternalException` (or unexpected RuntimeException) is thrown.
         * **Blame:** **FRAMEWORK**.
-        * **Action:** Skips Phase 2. Marks result as **Internal Error**.
-        * **Payload:** Includes a "Please Report This Bug" flag.
+        * **Action:** Execution halts. `TestStatus.ExecutionError` is set.
 
-5.  **`EphemeralContextReady`**
-    * **Description:** Success. The `EphemeralTestContext` is fully instantiated and ready for the Execution Phase.
+5.  **`EphemeralContextInitialized`**
+    * **Description:** Success. The `EphemeralTestContext` holds the `targetInstance` and `dependencies`.
+    * **Source:** `EphemeralTestContext.kt`.
 
 ### Phase 2: Execution (The Run)
-*(Orchestrated by `ResultResolverInterceptor`. Failures here are Logic/Assertion errors.)*
+*(Orchestrated by `TestScenarioExecutor` & Interceptors. Failures here are Logic/Assertion errors.)*
 
-6.  **`InterceptorChainEntered`**
-    * **Description:** Control is passed to the `ResultResolverInterceptor`.
+6.  **`ScenarioExecutorStarted`**
+    * **Description:** `TestScenarioExecutor.executeScenarios(context)` is called.
 
-7.  **`InteractionSimulated`**
-    * **Description:** The `DefaultScenarioExecutor` invokes the target method via reflection.
+7.  **`TargetMethodInvoked`**
+    * **Description:** The executor invokes `context.targetMethod` via reflection.
 
-8.  **`ExceptionCaught`** / **`ExecutionFinished`**
-    * **Description:** The interceptor catches any thrown exception (Failure) or receives a return value (Success).
+8.  **`ExceptionCaught`** / **`ReturnCaptured`**
+    * **Description:** The interceptor (conceptually `ResultResolver`) catches the raw outcome.
 
 9.  **`CoordinatesMined`** **[Core Feature - ADR-020]**
-    * **Description:** `ExceptionUtils` analyzes the stack trace or reflection data to find the exact **File and Line Number**.
+    * **Description:** `ExceptionUtils` extracts the **File and Line Number**.
     * **Policy:**
-        * **On Failure:** Performs deep stack trace analysis to find the exact crash line.
-        * **On Success:** Performs "Lazy" lookup (Method Name only) unless `TraceMode` is active.
+        * **Failure:** Deep stack trace analysis.
+        * **Success:** Lazy lookup (unless `TraceMode` is ON).
 
 10. **`StackTraceFiltered`** **[Core Feature - ADR-020]**
-    * **Description:** The framework programmatically removes internal noise from the exception stack trace.
-    * **Policy:**
-        * **Standard Mode:** Removes `execution.*`, `reflect.*`, `sun.*` frames.
-        * **Debug Mode:** Keeps full trace for internal debugging.
+    * **Description:** Internal frames (`execution.*`, `reflect.*`) are removed from the exception to reduce noise.
 
-11. **`SnapshotSynthesized`**
-    * **Description:** The framework reconstructs the executed arguments into a copy-pasteable code string.
-
-12. **`ResultNormalized`**
-    * **Description:** The interceptor wraps the sanitized data into a standardized `AssertionRecord`.
-    * **Data:** Contains the *Filtered Trace*, *Blame Category*, and *Coordinates*.
+11. **`ResultNormalized`**
+    * **Description:** The raw result is wrapped into an `AssertionRecord`.
+    * **Artifact:** `AssertionRecord` (Status: PASSED / FAILED / ERROR).
 
 ### Teardown
-13. **`ContextDiscarded`**
-    * **Description:** The `EphemeralTestContext` is destroyed to prevent test pollution.
+12. **`ExecutionFinished`**
+    * **Description:** `TestResult` is returned containing the duration and records. `EphemeralTestContext` is discarded.
 
 ---
 
 ## 3. Reporting & Export Phase
-*(The framework processes the normalized results and presents them based on Blame.)*
+*(The framework processes the `TestResult`.)*
 
-1.  **`ResultFiltered`**
-    * **Description:** Applies user policies (e.g., "Hide Successes").
+1.  **`ResultLogged`**
+    * **Description:** `KontraktTestEngine` logs the outcome using `KotlinLogging`.
 
 2.  **`FailureCardRendered`**
-    * **Description:** Formats the raw data into a structured visualization.
-    * **Logic (Blame Assignment Presentation):**
-        * **Assertion Failure (User):** Renders "Expected vs Actual" diff.
-        * **Setup Failure (User):** Renders "Configuration Error" with a hint (e.g., "Circular Ref at User -> Order").
-        * **Internal Error (Framework):** Renders **"💥 KONTRAKT INTERNAL ERROR"** banner with a GitHub Issue link and specific version info.
+    * **Description:** The reporter formats the output based on the Exception type (`Exceptions.kt`).
+    * **Logic (Blame Assignment):**
+        * `ContractViolationException` -> **Contract Violation** (Expected vs Actual).
+        * `KontraktConfigurationException` -> **Configuration Error** (User hint).
+        * `KontraktInternalException` -> **Internal Framework Error** (Bug Report Link).
 
-3.  **`RealTimeViewUpdated`**
-    * **Console:** Prints the Failure Card with ANSI colors.
-    * **IDE:** Sends service messages (e.g., `##teamcity[...]`) with the *Filtered Stack Trace* to ensure the IDE links to User Code, not Framework Code.
-
-4.  **`TestRunFinished`**
-    * **Description:** All scenarios processed.
-
-5.  **`ReportExported`**
-    * **Description:** Generates `kontrakt-result.json` and `index.html`.
-
-6.  **`ProcessTerminated`**
-    * **Description:** Exits with status code 0 (Success) or 1 (Failure).
+3.  **`EngineExecutionListenerNotified`**
+    * **Description:** The result is communicated back to the platform (JUnit Platform or Console).
