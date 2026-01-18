@@ -1,140 +1,213 @@
-# 🧠 Architecture: The Test Lifecycle
+# 🗺️ Architecture: The Complete Lifecycle Map
 
-This document outlines the internal mechanics of the **Kontrakt** framework. It details how the engine discovers tests, assembles dependencies using generative logic, and executes them in an isolated environment.
+This document visualizes the end-to-end lifecycle of the **Kontrakt** framework, from the initial discovery of tests to the final reporting of results.
 
-The lifecycle consists of three distinct phases: **Discovery**, **Assembly**, and **Execution**.
+The process is divided into **6 Distinct Phases**, orchestrated by the **Composition Root**.
 
 ---
 
-## 1. Discovery Phase (The Blueprint)
+## Phase 1: Discovery
+**Goal:** Scan the classpath and identify what needs to be tested.
 
-**Goal:** Transform raw source code into a structured `TestSpecification`.
-The framework scans the classpath to identify test candidates and determines the appropriate testing strategy (e.g., Interface Contract vs. Custom Test).
+**Key Files:**
+* `execution/adapter/junit/KontraktTestEngine.kt` (Entry Point)
+* `discovery/domain/service/TestDiscovererImpl.kt` (Domain Service)
+* `discovery/adapter/ClassGraphScannerAdapter.kt` (Infrastructure)
 
 ```text
-[ SOURCE INPUT ]
+[ JUnit Platform ]
+      │
+      ▼
+┌──────────────────────────────────────────────────────────────┐
+│  KontraktTestEngine.discover()                               │
+└──────────────────────────────────────────────────────────────┘
       │
       ▼
 ┌──────────────────────────────────────────────────────────────┐
 │  TestDiscovererImpl                                          │
-│  (Orchestrator)                                              │
+│  (Ref: ClassGraphScannerAdapter)                             │
 └──────────────────────────────────────────────────────────────┘
       │
       ├── 1. SCANNING ───────────────────────────────────┐
-      │   Call: ClasspathScanner.scan(scope)             │
-      │   Return: List<Class<?>> (Candidates)            │
+      │  Input: Classpath                                │
+      │  Action: Find classes w/ @Contract, @Spec        │
       │                                                  │
-      ├── 2. STRATEGY SELECTION ─────────────────────────┤
-      │   Decision Logic:                                │
-      │   if (@Test exists) -> CustomTestStrategy        │
-      │   else if (Interface) -> InterfaceContractStrategy │
-      │   else -> ClassDataContractStrategy              │
-      │                                                  │
-      └── 3. SPECIFICATION BUILDING ─────────────────────┘
-          Action: Parse Annotations (@IntRange, @Contract)
-          Action: Analyze Constructors (DependencyMetadata)
-      │
-      ▼
-[ OUTPUT ARTIFACT ]
-TestSpecification (Value Object)
-  ├── targetClass: Class<?>
-  ├── contractClauses: List<ContractClause>
-  └── dependencyMetadata: Map<Param, Strategy>
+      └── 2. MAPPING ────────────────────────────────────┘
+         Output: List<TestSpecification>
+                 (Target Class, Contract Clauses)
 ```
-
-### 📦 Output Artifact: `TestSpecification`
-* **Target Class**: The actual class under test.
-* **Contract Clauses**: Immutable list of rules derived from annotations.
-* **Dependency Metadata**: Instructions on how to resolve constructor parameters (Mock vs. Real).
 
 ---
 
-## 2. Assembly Phase (The Fabrication)
+## Phase 2: Initialization (The Source of Truth)
+**Goal:** Establish the **Master Seed** and bake it into the global policy. This guarantees determinism across the entire system.
 
-**Goal:** Create an executable `EphemeralTestContext` from the specification.
-This phase involves the "Magic" of generative testing. The framework recursively resolves dependencies, deciding whether to generate real fixtures or create dynamic mocks.
+**Key Files:**
+* `execution/adapter/junit/KontraktTestEngine.kt` (Composition Root)
+* `execution/domain/vo/ExecutionPolicy.kt` (Value Object)
+* `execution/adapter/UserControlOptions.kt` (DTO)
 
 ```text
-[ INPUT: TestSpecification ]
+[ USER CONFIG (-Dkontrakt.seed=...) ]
       │
       ▼
 ┌──────────────────────────────────────────────────────────────┐
-│  TestInstanceFactory                                         │
-│  (The Assembler)                                             │
+│  KontraktTestEngine.execute()                                │
 └──────────────────────────────────────────────────────────────┘
       │
-      ▼
-┌── RECURSIVE RESOLUTION LOOP ─────────────────────────────────┐
-│                                                              │
-│  [Check Dependency Strategy]                                 │
-│                                                              │
-│  PATH A: MOCKING (Strategy == MOCK)                          │
-│  ┌──────────────────────┐                                    │
-│  │ MockingEngine        │──> Create Dynamic Proxy            │
-│  └──────────────────────┘                                    │
-│                                                              │
-│  PATH B: GENERATION (Strategy == REAL)                       │
-│  ┌──────────────────────┐    ┌─────────────────────────┐     │
-│  │ FixtureGenerator     │───>│ TypeGenerator (Router)  │     │
-│  └──────────────────────┘    └─────────────────────────┘     │
-│             ▲                             │                  │
-│             └────── (Recursion) ──────────┘                  │
-│                                                              │
-└──────────────────────────────────────────────────────────────┘
-      │
-      ▼
-[ OUTPUT ARTIFACT ]
-EphemeralTestContext
-  ├── targetInstance: Object (Ready to run)
-  └── generatedFixtures: Map<String, Object>
+      ├── 1. SEED DECISION ──────────────────────────────┐
+      │  val masterSeed = userSeed ?: System.currentTime │
+      │  (The Big Bang: Source of all randomness)        │
+      │                                                  │
+      ├── 2. POLICY BAKING ──────────────────────────────┤
+      │  ExecutionPolicy(seed = masterSeed)              │
+      │  * This policy is propagated to Factory/Env!     │
+      │                                                  │
+      └── 3. INFRASTRUCTURE WIRING ──────────────────────┘
+         Setup: MockitoAdapter, TraceSinkPool, Clock
 ```
-
-### 📦 Output Artifact: `EphemeralTestContext`
-* **Target Instance**: The fully instantiated object ready for execution.
-* **Generated Fixtures**: A map of all dependencies (mocks and fixtures) created during assembly.
 
 ---
 
-## 3. Execution Phase (The Simulation)
+## Phase 3: Setup (Environment Construction)
+**Goal:** Create an isolated, deterministic environment for a single test spec using the Master Seed.
 
-**Goal:** Execute the target behavior and validate the results.
-The execution path bifurcates based on the test mode: **Auto Contract** (Generative/Fuzzing) or **Custom Test** (User-defined logic).
+**Key Files:**
+* `execution/adapter/junit/KontraktTestEngine.kt` (executeSpec)
+* `execution/domain/factory/ExecutionEnvironmentFactory.kt`
+* `execution/adapter/state/ThreadLocalScenarioControl.kt`
 
 ```text
-[ INPUT: EphemeralTestContext ]
+[ INPUT: ExecutionPolicy (w/ Master Seed) ]
+      │
+      ▼
+┌──────────────────────────────────────────────────────────────┐
+│  KontraktTestEngine.executeSpec()                            │
+└──────────────────────────────────────────────────────────────┘
+      │
+      ▼
+┌──────────────────────────────────────────────────────────────┐
+│  ExecutionEnvironmentFactory                                 │
+└──────────────────────────────────────────────────────────────┘
+      │
+      ├── 1. RANDOM SEEDING ─────────────────────────────┐
+      │  Random(seed = policy.determinism.seed)          │
+      │  (Deterministic Random Generator Created)        │
+      │                                                  │
+      └── 2. CONTEXT BINDING ────────────────────────────┘
+         ThreadLocalScenarioControl.bind(env)
+         (Now the thread is ready for deterministic runs)
+```
+
+---
+
+## Phase 4: Assembly (Pipeline Construction)
+**Goal:** Assemble the execution pipeline (Interceptors + Executor) for the specific test.
+
+**Key Files:**
+* `execution/api/DefaultRuntimeFactory.kt`
+* `execution/domain/aggregate/TestExecution.kt` (Aggregate Root)
+* `execution/domain/interceptor/ResultResolverInterceptor.kt`
+* `execution/domain/interceptor/AuditingInterceptor.kt`
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│  TestExecution (Aggregate Root)                              │
+│  Action: Assemble Interceptor Chain                          │
+└──────────────────────────────────────────────────────────────┘
+      │
+      ▼
+[ INTERCEPTOR CHAIN ASSEMBLY ]
+      │
+      ├── [Outer] ResultResolverInterceptor                    │
+      │    Role: Exception Translation & Verdict Safety        │
+      │    File: execution/domain/interceptor/                 │
+      │                                                        │
+      ├── [Middle] AuditingInterceptor                         │
+      │    Role: Log Flush & Report Generation                 │
+      │    File: execution/domain/interceptor/                 │
+      │                                                        │
+      └── [Inner] DefaultScenarioExecutor                      │
+           Role: The core runner executing the Lambda          │
+           File: execution/domain/service/orchestration/       │
+```
+
+---
+
+## Phase 5: Run & Trace (Execution Phase)
+**Goal:** Execute the user code and record every interaction (Fact-Based Tracing).
+
+**Key Files:**
+* `execution/domain/service/orchestration/DefaultScenarioExecutor.kt`
+* `execution/adapter/MockitoEngineAdapter.kt`
+* `execution/domain/trace/InMemoryScenarioTrace.kt`
+
+```text
+[ EXECUTION PIPELINE STARTED ]
       │
       ▼
 ┌──────────────────────────────────────────────────────────────┐
 │  DefaultScenarioExecutor                                     │
-│  (The Runner)                                                │
 └──────────────────────────────────────────────────────────────┘
       │
-      ▼
-   [ CONDITION: Test Mode? ]
+      ├── A. EXECUTE SUT (System Under Test) ────────────┐
+      │   │                                              │
+      │   ├── Action: Run user lambda                    │
+      │   └── Record: trace.add(ExecutionTrace)          │
+      │       (Records: Duration, Arguments)             │
+      │                                                  │
+      └── B. MOCK INTERACTION (Side Effects) ────────────┘
+          │
+          ▼
+    ┌───────────────────────────────────────┐
+    │  MockitoEngineAdapter                 │
+    │  (The Bridge)                         │
+    └───────────────────────────────────────┘
+          │
+          ├── 1. GENERATIVE FALLBACK ──────────────┐
+          │  If not stubbed -> Generate Value      │
+          │                                        │
+          └── 2. SAFE TRACING ─────────────────────┘
+             Action: trace.add(ExecutionTrace)
+             Safety: Key converted to String (Immutable)
+             Target: InMemoryScenarioTrace (Bounded Queue)
+```
+
+---
+
+## Phase 6: Reporting (Finalization)
+**Goal:** Persist logs to disk and notify the JUnit platform of the verdict.
+
+**Key Files:**
+* `execution/domain/interceptor/AuditingInterceptor.kt`
+* `execution/adapter/trace/WorkerTraceSinkPool.kt`
+* `execution/port/outgoing/TestResultPublisher.kt`
+
+```text
+[ EXECUTION FINISHED ]
       │
-      ├─ CASE 1: AUTO CONTRACT ──────────────────────────┐
-      │  Agent: ConstructorComplianceExecutor            │
-      │  Action 1: Sanity Check (Valid Inputs)           │
-      │  Action 2: Property-Based Fuzzing                │
-      │                                                  │
-      ├─ CASE 2: CUSTOM TEST ────────────────────────────┤
-      │  Agent: Reflection API                           │
-      │  Action: Method.invoke(target, args)             │
-      │                                                  │
-      └──────────────────────────────────────────────────┘
+      ▼
+[ RETURN PATH (Back up the Interceptor Chain) ]
       │
       ▼
 ┌──────────────────────────────────────────────────────────────┐
-│  ContractValidator (The Enforcer)                            │
-│  Action: Validate @Contract Clauses & Class Invariants       │
+│  AuditingInterceptor                                         │
 └──────────────────────────────────────────────────────────────┘
       │
+      ├── 1. FLUSH ──────────────────────────────────────┐
+      │  Source: InMemoryScenarioTrace                   │
+      │  Target: TraceSink (File System)                 │
+      │  Result: build/kontrakt/run-{id}.log created     │
+      │                                                  │
+      └── 2. PUBLISH ────────────────────────────────────┘
+         Target: TestResultPublisher
+         Action: Notify ConsoleReporter, JsonReporter
+      │
       ▼
-[ OUTPUT ARTIFACT ]
-1. TestResult (PASS/FAIL Verdict)
-2. TraceEvents (Stream of Execution Logs)
+┌──────────────────────────────────────────────────────────────┐
+│  KontraktTestEngine                                          │
+└──────────────────────────────────────────────────────────────┘
+      │
+      └── FINAL: Notify JUnit Listener (PASS/FAIL)
+          (IDE turns Green/Red)
 ```
-
-### 📦 Output Artifacts
-1.  **`TestResult`**: The final verdict (PASS/FAIL/ERROR).
-2.  **`TraceEvents`**: A stream of events capturing the execution flow for auditing (Design -> Execution -> Verification).
