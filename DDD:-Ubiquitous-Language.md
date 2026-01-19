@@ -13,7 +13,11 @@
 | :--- | :--- | :--- |
 | **Test Discoverer** | The Input Port responsible for finding test candidates and creating specifications. | `TestDiscoverer` (Port), `TestDiscovererImpl` (Service) |
 | **Scanner Adapter** | The Adapter that interacts with the `ClassGraph` library to scan the classpath. | `ClassGraphScannerAdapter` |
-| **Test Specification** | The **Aggregate Root** of discovery. It contains the Target Class, Test Mode (`ContractAuto` / `UserScenario`), and dependencies. | `TestSpecification` |
+| **Test Specification** | The **Aggregate Root** of discovery. It encapsulates the Target and the specific **Test Mode**s (`UserScenario`, `ContractAuto`, `DataCompliance`). | `TestSpecification` |
+| **Test Mode** | The strategy determining *how* to test the target. | `TestSpecification.TestMode` |
+| **- User Scenario** | Mode for running manually defined test methods annotated with `@KontraktTest`. | `TestMode.UserScenario` |
+| **- Contract Auto** | Mode for verifying interface compliance/LSP against a `@Contract` definition. | `TestMode.ContractAuto` |
+| **- Data Compliance** | Mode for verifying Structural Integrity and Validation Constraints of a `@DataContract` class. | `TestMode.DataCompliance` |
 | **Target Candidate** | A class or interface identified as a potential test target. | `DiscoveredTestTarget` |
 | **Contract Definition** | An interface defining behavioral expectations, annotated with `@Contract`. | `@Contract`, `Contract.kt` |
 | **Data Contract Definition** | An interface defining data integrity constraints, annotated with `@DataContract`. | `@DataContract`, `DataContract.kt` |
