@@ -1,87 +1,105 @@
-# DDD: Bounded Contexts in Kontrakt (v0.5.0)
+# 📚 DDD: Bounded Contexts & Components (v0.5.0)
 
-The **Kontrakt** framework is architecturally divided into three distinct Bounded Contexts. These boundaries reflect the separation between **Decision** (Discovery), **Simulation** (Execution), and **Communication** (Reporting).
+> **Version:** v0.8.0 (Deep Codebase Alignment)
+> **Scope:** Full mapping of `kotlin/discovery`, `kotlin/execution`, and `kotlin/reporting` packages.
 
-## 1. Discovery Context (Decision & Planning)
+---
+
+## 1. Discovery Context (Static Analysis & Decision)
 *(Package: `kotlin/discovery`)*
 
-This context is responsible for "Preparing the Mission." It performs static analysis on the codebase to determine *what* to test and *how*, producing an immutable blueprint.
+Responsible for analyzing the codebase to determine **what** to test and **how**. It translates raw class metadata into an immutable execution blueprint.
 
-* **Core Responsibilities:**
-    * **Scoped Scanning:** Scans the target scope (`ScanScope`) using `ClassGraph` via the `ScannerAdapter` to locate candidates (`@KontraktTest`, `@Contract`, `@DataContract`).
-    * **Test Mode Determination:** Classifies targets into execution modes:
-        * **`UserScenario`**: Manual test methods.
-        * **`ContractAuto`**: Interface compliance verification.
-        * **`DataCompliance`**: Data class integrity and constraint validation.
-    * **Dependency Strategy Selection:** Dynamically determines whether to use **Mocking** (for Interfaces) or **Generation** (for Classes) for each dependency.
-    * **Specification Assembly:** Assembles the `DiscoveredTestTarget` and `DependencyMetadata` into an immutable **`TestSpecification`**.
+### 1-1. Scanning & Analysis
+* **`ScannerAdapter` (`ClassGraphScannerAdapter`)**: The generic adapter wrapping `ClassGraph` to scan the classpath efficiently.
+* **`TestDiscoverer` (`TestDiscovererImpl`)**: The core service that orchestrates the discovery process.
+    * **Scope Control**: Uses `ScanScope` and `DiscoveryPolicy` to filter packages and classes.
+    * **Dependency Resolution**: Analyzes constructor parameters to build `DependencyMetadata`, deciding between **Mocking** (Interfaces) and **Generation** (Concrete Classes).
 
-* **Primary Aggregate:** `TestSpecification`
-* **Ubiquitous Language:**
-    * `TestDiscoverer`, `ScanScope`, `Candidate`
-    * `TestSpecification`, `TestMode` (`ContractAuto`, `UserScenario`, `DataCompliance`)
-    * `DependencyMetadata`, `MockingStrategy`
-* **Interactions:** Produces `TestSpecifications` consumed by the Execution Context.
+### 1-2. Specification Assembly
+* **`TestSpecification` (Aggregate Root)**: The immutable contract produced by discovery.
+* **Test Mode Determination**:
+    * **`UserScenario`**: Identified by `@KontraktTest` on classes.
+    * **`ContractAuto`**: Identified by `@Contract` on interfaces.
+    * **`DataCompliance`**: Identified by `@DataContract` on data classes.
+* **`DiscoveredTestTarget`**: Encapsulates the target class, its qualified name, and loaded KClass.
 
 ---
 
-## 2. Execution Context (The Generative Simulation Engine)
+## 2. Execution Context (The Simulation Engine)
 *(Package: `kotlin/execution`)*
 
-This context is the heart of the framework. It operates as a **Generative Simulation Engine** that splits the lifecycle into two distinct phases: **Setup (Assembly)** and **Execution (Interceptor Pipeline)**.
+The core domain, architecturally divided into three specialized sub-domains: **Generation**, **Orchestration**, and **Validation**.
 
-* **Core Responsibilities:**
+### 🏭 2-A. Generation Sub-domain (Fixture Factory)
+*(Package: `domain/service/generation` & `domain/strategy/generation`)*
 
-    ### 🏭 Phase 1: Generative Assembly (Setup)
-    * **Orchestration (`TestInstanceFactory`):** Orchestrates the creation of the SUT (System Under Test) and its dependency graph.
-    * **Automated Fixture Generation (`FixtureGenerator`):**
-        * **Strategy Registry:** Selects the appropriate `TypeGenerator` (String, Int, Object) for each field.
-        * **Recursion Guard:** Detects cycles in `GenerationContext.history` and triggers the **Fallback Mock** mechanism.
-    * **Distinguished Failure Handling:**
-        * **Setup Failure:** Flags `KontraktConfigurationException` (User fault).
-        * **Internal Error:** Flags `KontraktInternalException` (Framework fault).
+A robust factory system responsible for recursively creating object graphs.
 
-    ### ⚡ Phase 2: Intercepted Execution Pipeline
-    * **Interceptor Topology (`ScenarioExecutionChain`):** Manages a pipeline of middlewares (`Auditing`, `ResultResolver`).
-    * **Auditing (`AuditingInterceptor`):** Captures `TraceEvent`s and flushes them to the `TraceSink` (File/Memory).
-    * **Centralized Result Resolution (`ResultResolverInterceptor`):**
-        * **The Brain:** Catches exceptions and determines the final `TestStatus`.
-        * **Coordinate Mining:** Uses `ExceptionUtils` to extract the exact **File:Line**.
-    * **Pure Execution (`TestScenarioExecutor`):** The terminal component that performs the actual `method.invoke()`.
-    * **Compliance Verification (`DataComplianceExecutor`):** Executes structural and constraint validation for `@DataContract` targets.
+* **Orchestration**:
+    * **`TestInstanceFactory`**: High-level service that assembles the final System Under Test (SUT).
+    * **`FixtureGenerator`**: The central engine managing the generation lifecycle and `GenerationContext`.
+* **Recursive Control**:
+    * **`GenerationContext`**: Tracks recursion `history`, `depth`, and the seeded `Random` instance.
+    * **`RecursiveGenerator`**: A specialized strategy that acts as a **Guard**, detecting cycles and triggering the **Fallback Mock** mechanism.
+* **Strategy Registry (TypeGenerators)**:
+    * **Primitives**: `BooleanTypeGenerator`, `NumericTypeGenerator`, `StringTypeGenerator`.
+    * **Structures**: `CollectionTypeGenerator`, `ArrayTypeGenerator`, `MapTypeGenerator`.
+    * **Complex Types**: `ObjectGenerator` (POJO/Data Class), `SealedTypeGenerator`, `EnumTypeGenerator`.
+    * **Time/Date**: `TimeTypeGenerator`.
 
-* **Primary Aggregate:** `TestExecution` / `EphemeralTestContext`
-* **Ubiquitous Language:**
-    * **Phase 1 (Assembly)**, **Phase 2 (Run)**
-    * `FixtureGenerator`, `TypeGenerator`, `GenerationContext`
-    * `InterceptorChain`, `ResultResolver`, `Auditing`
-    * `AssertionRecord`, `TestStatus`
-* **Interactions:** Emits a finalized `TestResult` to the Reporting Context.
+### ⚡ 2-B. Orchestration Sub-domain (Runtime Pipeline)
+*(Package: `domain/service/orchestration`, `interceptor`, `adapter/runtime`)*
+
+Manages the lifecycle of a single test execution, ensuring isolation and observability.
+
+* **Environment & State**:
+    * **`ExecutionEnvironmentFactory`**: Creates isolated `ExecutionEnvironment`s with unique `WorkerId`s.
+    * **`EphemeralTestContext`**: Holds the live instance and dependencies for the duration of the test.
+    * **`ExecutionPolicy`**: Configuration for timeouts, audit levels, and seed values.
+* **Interceptor Topology (`ScenarioExecutionChain`)**:
+    * **`AuditingInterceptor`**: Captures `TraceEvent`s and flushes them to the `TraceSink`.
+    * **`ResultResolverInterceptor`**: The "Brain" that catches exceptions, performs **Coordinate Mining** (via `ExceptionUtils`), and normalizes the result into an `AssertionRecord`.
+* **Execution Infrastructure**:
+    * **`DefaultScenarioExecutor`**: The terminal component using Reflection to invoke methods.
+    * **`MockingEngine` / `MockitoEngineAdapter`**: Manages the lifecycle of mocks and fakes.
+    * **`TraceSink` Pool**: `WorkerTraceSinkPool` manages `RecyclingFileTraceSink` instances for thread-safe logging.
+
+### ⚖️ 2-C. Validation Sub-domain (Compliance & Verdict)
+*(Package: `domain/service/validation`, `domain/strategy`)*
+
+Responsible for enforcing contracts and interpreting results.
+
+* **Compliance Executors**:
+    * **`DataComplianceExecutor`**: Entry point for `@DataContract` verification.
+    * **`ConstructorComplianceExecutor`**: Validates structural integrity and primary constructor constraints.
+* **Validation Logic**:
+    * **`ContractValidator`**: Validates `@Contract` interface compliance.
+    * **`ContractConfigurationValidator`**: Checks for invalid configurations (e.g., private classes, missing constructors).
+    * **`ValidationRule`**: Represents a single atomic rule to check.
+* **Execution Strategies**:
+    * **`ComplianceStrategy`**: Defines how to execute `DataCompliance` tests.
+    * **`InterfaceContractStrategy`**: Defines how to execute `ContractAuto` tests.
+    * **`ClassDataContractStrategy`**: Defines specific strategies for class-level contracts.
+* **Verdict**:
+    * **`VerdictDecider`**: Maps exceptions (e.g., `ContractViolationException`) to `TestStatus` (`FAILED`, `ERROR`, `PASSED`).
 
 ---
 
-## 3. Reporting Context (Broadcasting & Diagnosis)
-*(Package: `kotlin/reporting`)*
+## 3. Reporting Context (Broadcasting & Output)
+*(Package: `kotlin/reporting` & `adapter/outgoing`)*
 
-This context is responsible for **Broadcasting, Rendering, and Blame Assignment**. It acts as the "Lens" through which the user sees the execution, ensuring clarity by hiding framework complexity.
+Responsible for formatting, filtering, and broadcasting results to the outside world.
 
-* **Core Responsibilities:**
-    * **Broadcasting Strategy:** Uses `BroadcastingResultPublisher` to multicast results to multiple sinks (Console, File, etc.) simultaneously.
-    * **Blame Assignment:** Determines how to present the failure based on the exception type:
-        * **Contract Violation:** Assertion failed (Expected vs Actual).
-        * **Configuration Error:** User setup error.
-        * **Framework Bug:** Internal runtime error.
-    * **Smart Stack Trace Filtering:**
-        * **Noise Reduction:** Strips internal framework frames (e.g., `execution.*`, `reflect.*`) via `ExceptionUtils`.
-        * **Focus:** Ensures the top-most visible frame is the user's test code.
-    * **Artifact Generation:**
-        * **Console Reporter:** Renders ANSI-colored dashboards using `ConsoleTheme`.
-        * **JSON Reporter:** Serializes `TestResult` into structured files for CI/CD integration.
-
-* **Primary Aggregate:** `TestResult` (View Model)
-* **Ubiquitous Language:**
-    * `Broadcaster`, `Publisher`
-    * `Failure Card`, `Blame Assignment`
-    * `Smart Filter`, `Trace Cleaning`
-    * `ConsoleReporter`, `JsonReporter`
-* **Interactions:** Consumes `TestResult` from Execution and handles side-effects (IO/Logging).
+* **Broadcasting Architecture**:
+    * **`BroadcastingResultPublisher`**: The adapter that multicasts `TestResult` to all registered reporters.
+    * **`TestResultPublisher` (Port)**: The output port interface.
+* **Reporters (Adapters)**:
+    * **`ConsoleReporter`**: Renders ANSI-colored, developer-friendly output.
+        * **`ConsoleTheme`**: Manages color schemes (Pass/Fail/Error).
+        * **`ConsoleLayout`**: Controls the structure of the output (Cards, Trees).
+    * **`JsonReporter`**: Serializes results to JSON for CI/CD integration.
+    * **`HtmlReporter`**: Generates visual HTML reports (Skeleton/Draft).
+* **Configuration**:
+    * **`ReportFormat`**: Enum defining output formats (TEXT, JSON, HTML, XML).
+    * **`ReportingDirectives`**: User options controlling verbosity and artifact generation.
