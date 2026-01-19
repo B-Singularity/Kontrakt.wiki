@@ -15,3 +15,15 @@ This page lists all significant architecture decisions made for the Kontrakt pro
 | 0009 | [Adoption of Dual-Layer Contract Verification Strategy](../blob/main/docs/0009-dual-layer-contract-verification-strategy.md) | Accepted | 2025-12-13 |
 | 0010 | [Strict Circular Reference Detection Strategy](../blob/main/docs/0010-strict-circular-reference-detection-strategy.md) | Accepted | 2025-12-16 |
 | 0011 | [Enforce Collection Size Constraints](../blob/main/docs/0011-enforce-collection-size-constraints.md) | Accepted | 2025-12-21 |
+| 0012 | [Adoption of Test-Scoped Dependency Caching](../blob/main/docs/0012-adoption-of-test-scoped-dependency-caching.md) | Accepted | 2026-01-05 |
+| 0013 | [Transition to Standalone Execution Ecosystem & Native IDE Integration](../blob/main/docs/0013-transition-to-standalone-execution-ecosystem-and-native-ide-integration.md) | Accepted | 2026-01-10 |
+| 0014 | [Asynchronous Event-Driven Reporting Architecture](../blob/main/docs/0014-asynchronous-event-driven-reporting-architecture.md) | Accepted | 2026-01-12 |
+| 0015 | [Reporting Output Strategy and Artifact Management](../blob/main/docs/0015-reporting-output-strategy-and-artifact-management.md) | Accepted | 2026-01-12 |
+| 0016 | [Test Synthesis Audit and User Control Surface](../blob/main/docs/0016-test-synthesis-audit-and-user-control-surface.md) | Accepted | 2026-01-15 |
+| 0017 | [Worker-Based Synchronous Audit Journaling Architecture](../blob/main/docs/0017-worker-based-synchronous-audit-journaling-architecture.md) | Accepted | 2026-01-15 |
+| 0018 | [Hybrid Event Stream Architecture and Optimization Strategy](../blob/main/docs/0018-hybrid-event-stream-architecture-and-optimization-strategy.md) | Accepted | 2026-01-16 |
+| 0019 | [Adoption of Interceptor Pattern for Execution Pipeline Topology](../blob/main/docs/0019-adoption-of-intercepter-pattern-for-execution-pipeline-topology.md) | Accepted | 2026-01-18 |
+| 0020 | [Centralized Execution and Result Resolution Strategy](../blob/main/docs/0020-centralized-execution-and-result-resolution-strategy.md) | Accepted | 2026-01-18 |
+| 0021 | [Adoption of Zero-Config Hybrid Journaling Strategy](../blob/main/docs/0021-adoption-of-zero-config-hybrid-journaling-strategy-for-cloud-native-execution.md) | Accepted | 2026-01-18 |
+| 0022 | [MVP Scope Definition and Execution Strategy](../blob/main/docs/0022-mvp-scope-definition-and-execution-strategy.md) | Accepted | 2026-01-18 |
+| 0023 | [Hybrid Auditing Strategy for Execution Data Collection](../blob/main/docs/0023-hybrid-auditing-strategy-for-execution-data-collection.md) | Accepted | 2026-01-18 |
