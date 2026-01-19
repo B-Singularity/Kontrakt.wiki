@@ -1,54 +1,61 @@
-# DDD: Ubiquitous Language for Kontrakt (v3.3)
+# 📚 DDD: Ubiquitous Language (v0.5.0)
 
-This document defines the official, shared vocabulary used throughout the `Kontrakt` project. It reflects the architecture of the **Discovery**, **Generation**, **Execution**, and **Reporting** bounded contexts.
+> **Alignment:** Mapped strictly to `kotlin/discovery`, `kotlin/execution`, and `kotlin/reporting` packages.
+> **Purpose:** Defines the shared vocabulary between the Codebase and the Domain Model.
 
-## 1. Initialization & Discovery
-*(Bounded Context: Discovery)*
+---
 
-| Term | Definition | Aliases / Related Terms |
+## 1. Discovery Context
+*(Package: `kotlin/discovery`)*
+
+| Term | Definition | Code Mapping / Implementation |
 | :--- | :--- | :--- |
-| **Launcher** | The entry point that boots the framework without JUnit. It accepts arguments and triggers the scanning process. | `KontraktLauncher` |
-| **Scan Scope** | The boundary within which the framework searches for contracts (e.g., `All`, `Packages`, `Classes`). | `ScanScope` |
-| **Test Specification** | The immutable "Blueprint" containing the Target, its Execution Mode (`ContractAuto` / `UserScenario`), and required dependencies. | `TestSpecification` |
-| **Test Target** | The concrete implementation (SUT) identified for testing. Contains metadata like `fullyQualifiedName`. | `DiscoveredTestTarget` |
-| **Dependency Metadata** | A descriptor for a constructor parameter, defining its name, type, and **Mocking Strategy** (Real, Mock, Fake). | `DependencyMetadata` |
-| **Mocking Strategy** | The decision on how to resolve a dependency. Computed during discovery based on the type (Interface vs Class). | `MockingStrategy` |
+| **Test Discoverer** | The Input Port responsible for finding test candidates and creating specifications. | `TestDiscoverer` (Port), `TestDiscovererImpl` (Service) |
+| **Scanner Adapter** | The Adapter that interacts with the `ClassGraph` library to scan the classpath. | `ClassGraphScannerAdapter` |
+| **Test Specification** | The **Aggregate Root** of discovery. It contains the Target Class, Test Mode (`ContractAuto` / `UserScenario`), and dependencies. | `TestSpecification` |
+| **Target Candidate** | A class or interface identified as a potential test target (annotated with `@KontraktTest` or `@Contract`). | `DiscoveredTestTarget` |
+| **Dependency Metadata** | Value Object describing a constructor parameter (Name, Type, Nullability). Used to decide between Generation and Mocking. | `DependencyMetadata` |
+| **Scan Scope** | Defines the boundary of the search (e.g., specific packages or classes). | `ScanScope` |
 
-## 2. Data Generation & Factory
-*(Bounded Context: Generator)*
+---
 
-| Term | Definition | Aliases / Related Terms |
+## 2. Execution Context (Generation Phase)
+*(Package: `kotlin/execution/domain/service/generation` & `strategy`)*
+
+| Term | Definition | Code Mapping / Implementation |
 | :--- | :--- | :--- |
-| **Phase 1: Setup** | The critical lifecycle phase where `TestInstanceFactory` attempts to instantiate the Target. **Failure here is fatal** (Setup Failure). | `Creation Phase`, `Assembly` |
-| **Fixture Generator** | The service responsible for recursively creating random data and objects. **It must swallow internal exceptions** and retry using Fallbacks. | `FixtureGenerator` |
-| **Generation Request** | A Value Object encapsulating *what* to create (Type, Annotations, Parameter Name). | `GenerationRequest` |
-| **Generation Context** | A stateful object tracking the **Recursion History** and providing the seeded `Random` instance. | `GenerationContext` |
-| **Generative Fallback** | The logic where the Generator switches strategies (e.g., Constructor -> Mock) upon failure. | `Retry Logic` |
-| **Terminal Generator** | A generator that produces a value without further recursion (e.g., `Int`, `String`, `Enum`). | `TerminalGenerator` |
-| **Recursive Generator** | A generator that delegates back to the main loop to create complex objects or collections. | `RecursiveGenerator` |
+| **Instance Factory** | The Service that orchestrates the creation of the test instance by delegating to the `FixtureGenerator`. | `TestInstanceFactory` |
+| **Fixture Generator** | The Core Service that recursively generates data. It manages the `GenerationContext` and strategy selection. | `FixtureGenerator` |
+| **Generation Context** | A stateful Value Object tracking **Recursion History**, **Depth**, and the seeded **Random** instance. | `GenerationContext` |
+| **Strategy Registry** | The list of available `TypeGenerator` implementations (Boolean, String, Object, etc.) checked in order. | `FixtureGenerator.generators` |
+| **Recursive Guard** | The logic within `RecursiveGenerator` that detects cycles in `GenerationContext.history` and triggers a fallback. | `RecursiveGenerator` |
+| **Fallback Mock** | The safety mechanism where `MockingEngine` is called when recursion is detected or generation fails. | `FixtureGenerator.handleRecursionFallback` |
 
-## 3. Execution & Validation
-*(Bounded Context: Execution)*
+---
 
-| Term | Definition | Aliases / Related Terms |
+## 3. Execution Context (Runtime Phase)
+*(Package: `kotlin/execution/domain/service/orchestration` & `interceptor`)*
+
+| Term | Definition | Code Mapping / Implementation |
 | :--- | :--- | :--- |
-| **Phase 2: Execution** | The lifecycle phase where the fully assembled test target is invoked. Controlled by the Interceptor Chain. | `Runtime Phase` |
-| **Result Resolver** | The **Central Brain** interceptor. It catches all unhandled exceptions, performs **Coordinate Mining**, and normalizes results. | `ResultResolverInterceptor` |
-| **Coordinate Mining** | The process of analyzing a Stack Trace to extract the exact **File Name** and **Line Number** of an event using `ExceptionUtils`. | `Source Mapping` |
-| **Stack Trace Filter** | The logic that programmatically removes internal framework frames (e.g., `execution.*`, `reflect.*`) from the report. | `Trace Sanitizer` |
-| **Ephemeral Context** | A short-lived object holding the live `targetInstance` and `dependencies` for a single test run. Discarded immediately after. | `EphemeralTestContext` |
-| **Scenario Executor** | The terminal component that performs the actual `method.invoke()`. It is stateless and does not catch exceptions. | `TestScenarioExecutor` |
-| **Assertion Rule** | An object representing the violated contract rule (e.g., "Must be positive"). Found inside `ContractViolationException`. | `AssertionRule` |
+| **Execution Plan** | The logical assembly of the Environment, Interceptors, and Executors ready to run. | *(Concept within `DefaultRuntimeFactory`)* |
+| **Ephemeral Context** | A short-lived Entity holding the **live** `targetInstance` and its wired dependencies. Exists only during execution. | `EphemeralTestContext` |
+| **Interceptor Chain** | The pipeline of middleware (`ScenarioInterceptor`) that wraps the actual test execution. | `ScenarioExecutionChain` |
+| **Result Resolver** | The Interceptor responsible for catching exceptions, determining the verdict, and creating the `AssertionRecord`. | `ResultResolverInterceptor` |
+| **Auditing** | The process of recording `TraceEvent`s (Start, End, Exception) to a sink. | `AuditingInterceptor` |
+| **Scenario Executor** | The Service that performs the low-level `method.invoke()` via Reflection. | `DefaultScenarioExecutor` |
+| **Verdict Decider** | The Logic that maps specific Exceptions (Violation vs Config vs Internal) to a `TestStatus`. | `VerdictDecider` |
 
-## 4. Reporting & Diagnosis
-*(Bounded Context: Reporting)*
+---
 
-| Term | Definition | Aliases / Related Terms |
+## 4. Reporting Context
+*(Package: `kotlin/reporting` & `kotlin/execution/adapter/reporting`)*
+
+| Term | Definition | Code Mapping / Implementation |
 | :--- | :--- | :--- |
-| **Blame Assignment** | The logic determining whether a failure is the **User's fault** or a **Framework bug**. | `Fault Attribution` |
-| **Setup Failure** | A failure in Phase 1 caused by **User Configuration** (e.g., `KontraktConfigurationException`). The user must fix their code. | `User Fault` |
-| **Internal Error** | A crash caused by a **Framework Bug** (e.g., `KontraktInternalException`, Uncaught NPE). Reported with a "Report Bug" banner. | `Framework Fault` |
-| **Assertion Record** | The persisted data object containing the `Status` (Passed/Failed/Error), `Message`, and `Coordinates`. | `AssertionRecord` |
-| **Failure Card** | The structured visual representation of a failure, separating "Expected" from "Actual". | `Console Card` |
-| **Source Coordinate** | The pair of `FileName` and `LineNumber`. Guaranteed for failures; lazy for successes (unless `TraceMode` is ON). | `Location` |
-| **Reporting Configuration** | User settings defining policies like `Trace Mode`, `Archive Mode`, and `Verbosity`. | `ReportingConfig` |
+| **Result Publisher** | The Output Port for sending the final `TestResult` to external consumers. | `TestResultPublisher` |
+| **Broadcaster** | The Adapter that multicasts the result to multiple reporters (Console, File, etc.). | `BroadcastingResultPublisher` |
+| **Trace Sink** | The destination for audit logs. Can be Memory (for debugging) or File (for durability). | `TraceSink`, `RecyclingFileTraceSink` |
+| **Source Location** | The exact File Name and Line Number extracted from a Stack Trace for debugging. | `SourceLocation` (VO), `ExceptionUtils` |
+| **Failure Blame** | The classification of errors into **User Fault** (Config/Contract) or **Framework Fault** (Internal). | `TestStatus` (`FAILURE` vs `ERROR`) |
+| **Reporter** | A component that formats and outputs the result (e.g., ANSI Console, JSON File). | `ConsoleReporter`, `JsonReporter` |
