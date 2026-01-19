@@ -33,17 +33,19 @@
 
 ---
 
-## 3. Execution Context (Runtime Phase)
-*(Package: `kotlin/execution/domain/service/orchestration` & `interceptor`)*
+## 3. Execution Context (Runtime & Validation Phase)
+*(Package: `kotlin/execution/domain/service` & `validation` & `interceptor`)*
 
 | Term | Definition | Code Mapping / Implementation |
 | :--- | :--- | :--- |
+| **Data Contract** | An interface-based definition of constraints (Regex, Range, Size) applied to Data Objects. | `@DataContract`, `Constraints.kt` |
+| **Data Compliance** | The specific verification process that checks if a generated or actual instance satisfies the `@DataContract`. | `DataComplianceExecutor` |
+| **Compliance Result** | The detailed outcome of a compliance check, containing the list of violated properties. | `DataComplianceResult` |
 | **Execution Plan** | The logical assembly of the Environment, Interceptors, and Executors ready to run. | *(Concept within `DefaultRuntimeFactory`)* |
 | **Ephemeral Context** | A short-lived Entity holding the **live** `targetInstance` and its wired dependencies. Exists only during execution. | `EphemeralTestContext` |
 | **Interceptor Chain** | The pipeline of middleware (`ScenarioInterceptor`) that wraps the actual test execution. | `ScenarioExecutionChain` |
 | **Result Resolver** | The Interceptor responsible for catching exceptions, determining the verdict, and creating the `AssertionRecord`. | `ResultResolverInterceptor` |
 | **Auditing** | The process of recording `TraceEvent`s (Start, End, Exception) to a sink. | `AuditingInterceptor` |
-| **Scenario Executor** | The Service that performs the low-level `method.invoke()` via Reflection. | `DefaultScenarioExecutor` |
 | **Verdict Decider** | The Logic that maps specific Exceptions (Violation vs Config vs Internal) to a `TestStatus`. | `VerdictDecider` |
 
 ---
