@@ -1,118 +1,123 @@
-# DDD: Aggregates and Services (v3.2)
+# 🏛️ DDD: Aggregates and Services (v0.5.0)
 
-This document maps the core tactical patterns implementation within the **Kontrakt** framework. It serves as the source of truth for the responsibilities and consistency rules of our domain's Aggregates and Domain Services.
-
-## Aggregates in Kontrakt
-
-Aggregates are clusters of domain objects treated as a single unit, ensuring consistency through the Aggregate Root.
-
-### 1. The `TestSpecification` Aggregate
-*(Package: `discovery.domain.aggregate`)*
-
-* **Context:** Discovery & Planning
-* **Aggregate Root:** `TestSpecification`
-* **Responsibility:** Represents the immutable "Blueprint" or "Mission Plan" for a test. It binds the target class to its execution mode and defines the dependency graph required for instantiation.
-* **Composition:**
-    * `DiscoveredTestTarget` (Value Object): Metadata about the SUT (System Under Test).
-    * `Set<TestMode>` (Value Object): Defines how the test runs (e.g., `ContractAuto`, `UserScenario`).
-    * `List<DependencyMetadata>` (Value Object): Defines strategy (`Real`, `Mock`, `Fake`) per constructor parameter.
-    * `seed` (Value Object): The random seed used for deterministic reproduction.
-* **Invariants:**
-    * `modes` cannot be empty.
-    * `requiredDependencies` must match the target's primary constructor parameters.
-    * The specification is immutable once created.
-
-### 2. The `TestExecution` Aggregate
-*(Package: `execution.domain.aggregate`)*
-
-* **Context:** Execution
-* **Aggregate Root:** `TestExecution`
-* **Responsibility:** Orchestrates the **Two-Phase Lifecycle** of a single simulation. It manages the isolated environment and ensures resources are created and destroyed atomically.
-* **Collaborators (Services):**
-    * **`TestInstanceFactory`:** Responsible for **Phase 1 (Setup)** assembly.
-    * **`TestScenarioExecutor`:** Responsible for **Phase 2 (Execution)** logic.
-* **Core Behaviors:**
-    * `execute()`:
-        1.  **Phase 1 (Setup):** Calls `TestInstanceFactory.create()` to build the `EphemeralTestContext`. **Fails Fast** on configuration errors (`KontraktConfigurationException`).
-        2.  **Phase 2 (Execution):** Delegates control to `TestScenarioExecutor`.
-        3.  **Result Normalization:** Captures the outcome as `TestResult` containing `AssertionRecord`s.
-        4.  **Async Emission:** Emits the result to listeners (JUnit Platform / Console). 
-        5.  **Teardown:** Discards the `EphemeralTestContext`.
-* **Invariants:**
-    * An execution instance is single-use (guaranteed by `AtomicBoolean`).
-    * Phase 2 cannot start if Phase 1 fails (Setup Failure).
-    * The `EphemeralTestContext` must never leak outside the `execute()` scope.
-
-### 3. The `TestRun` Aggregate
-*(Package: `reporting.domain.aggregate`)*
-
-* **Context:** Reporting
-* **Aggregate Root:** `TestRun` (Conceptual)
-* **Responsibility:** Represents the **Session State** of the current test suite execution. It aggregates **Asynchronous Events** into a coherent statistical view.
-* **Composition:**
-    * `RunId` (Value Object): Unique identifier for the session.
-    * `ReportingConfiguration` (Value Object): Policies for filtering, archiving, and trace verbosity.
-    * `List<AssertionRecord>` (Entity): The collection of detailed results.
-* **Core Behaviors:**
-    * `recordResult(TestResult)`: Appends a result and updates statistics (Total/Fail/Time).
-    * `finalizeRun()`: Closes the session and triggers the export.
-* **Invariants:**
-    * Statistics (Total/Fail) must always match the sum of `AssertionRecord`s.
+> **Version:** v0.5.0
+> **Purpose:** Defines the responsibilities, invariants, and collaborations of the core Domain Objects within the Kontrakt framework.
 
 ---
 
-## Domain Services in Kontrakt
+## 1. 🧱 Aggregates (The Consistency Boundaries)
 
-Stateless services that encapsulate domain logic involving multiple aggregates or complex algorithms.
+Aggregates are clusters of domain objects treated as a single unit. Changes to these objects must strictly adhere to transactional consistency rules.
 
-### 1. Discovery Services
+### 1-1. The `TestSpecification` Aggregate
+*(Package: `discovery.domain.aggregate`)*
 
-* **`TestDiscoverer`**
-    * **Responsibility:** Coordinates classpath scanning and specification creation.
-    * **Logic:**
-        * Uses `ClasspathScanner` to find `@KontraktTest` classes or `@Contract` interfaces.
-        * Delegates to `ScanScope` to filter candidates.
-        * Resolves `MockingStrategy` for dependencies via `DependencyMetadata`.
+* **Role:** **The Immutable Blueprint**. It represents the "Mission Plan" derived from static analysis.
+* **Aggregate Root:** `TestSpecification`
+* **Composition:**
+    * `DiscoveredTestTarget` (Entity): Metadata about the SUT (System Under Test).
+    * `Set<TestMode>` (VO): The execution strategies (`UserScenario`, `ContractAuto`, `DataCompliance`).
+    * `List<DependencyMetadata>` (VO): Constructor parameter definitions and their resolved strategies.
+    * `DiscoveryPolicy` (VO): Configuration rules applied during discovery.
+* **Invariants:**
+    * **Immutability:** Once created, a specification cannot be modified.
+    * **Dependency Completeness:** `requiredDependencies` must strictly match the target's primary constructor signatures.
+    * **Mode Validity:** A specification must have at least one valid `TestMode`.
 
-### 2. Execution Services (The Engine)
+### 1-2. The `TestExecution` Aggregate
+*(Package: `execution.domain.aggregate`)*
 
-* **`TestInstanceFactory` (The Assembler)**
-    * **Responsibility:** Orchestrates **Phase 1 (Setup)**. Acts as a **Micro-DI Container**.
-    * **Logic:**
-        * **User Guard:** Detects `KontraktConfigurationException` (e.g., Circular Dependency) and halts execution.
-        * **Delegation:** Delegates object creation to `FixtureGenerator`.
+* **Role:** **The Lifecycle Manager**. It orchestrates the isolation, resource allocation, and teardown of a single test simulation.
+* **Aggregate Root:** `TestExecution`
+* **Composition:**
+    * `ExecutionEnvironment` (VO): Contains the `WorkerId` and `seed` for determinism.
+    * `EphemeralTestContext` (Entity): Holds the live `targetInstance` and wired dependencies. **Exists only during the active phase.**
+    * `ExecutionPolicy` (VO): Configuration for timeouts, max recursion depth, and audit levels.
+* **Invariants:**
+    * **Single Use:** An execution instance is atomic and cannot be reused (guaranteed by atomic state flags).
+    * **Context Confinement:** The `EphemeralTestContext` must never leak outside the `execute()` scope.
+    * **Phase Ordering:** **Phase 2 (Run)** cannot begin if **Phase 1 (Setup)** fails.
 
-* **`FixtureGenerator` (The Generator)**
-    * **Responsibility:** The brain of the **Generative Testing** system.
-    * **Logic:**
-        * **Swallow & Retry Policy:** Catches internal exceptions (e.g., "Constructor Failed") to trigger **Generative Fallbacks** (e.g., switch to Mock).
-        * **Recursive Control:** Uses `GenerationContext` to track history and prevent infinite loops.
-        * **Fatal Throw:** Only throws `GenerationFailedException` if *all* strategies fail.
+### 1-3. The `TestResult` Aggregate
+*(Package: `execution.domain.vo.result`)*
 
-* **`ResultResolverInterceptor` (The Central Brain)**
-    * **Responsibility:** The top-level interceptor responsible for **Result Normalization** and **Error Handling** during Phase 2.
-    * **Logic:**
+* **Role:** **The Verdict**. It captures the final outcome, diagnostic data, and historical traces of an execution.
+* **Aggregate Root:** `TestResult`
+* **Composition:**
+    * `TestStatus` (Enum): High-level verdict (`PASSED`, `FAILED`, `ERROR`).
+    * `List<AssertionRecord>` (Entity): Detailed records of specific checks and violations.
+    * `ExecutionTrace` (VO): The chronological log of events (if Auditing is enabled).
+    * `Duration` (VO): Precise execution time.
+* **Invariants:**
+    * **Status Consistency:** If any `AssertionRecord` is `FAILED`, the parent `TestStatus` must be `FAILED`.
+    * **Trace Integrity:** The trace must contain matching Start/End events.
+
+---
+
+## 2. ⚙️ Domain Services (The Business Logic)
+
+Stateless services that encapsulate complex domain logic, orchestration, and algorithms.
+
+### 2-1. Discovery Services
+
+#### **`TestDiscoverer`** (`TestDiscovererImpl`)
+* **Responsibility:** The **Architect**. Coordinates scanning and specification assembly.
+* **Logic:**
+    * **Deep Scanning:** Delegates to `ClassGraphScannerAdapter` to find candidates based on `ScanScope`.
+    * **Mode Resolution:** Determines if a target is a Scenario (`@KontraktTest`), a Contract (`@Contract`), or a Data Object (`@DataContract`).
+    * **Strategy Resolution:** Analyzes constructor parameters to decide between `MockingStrategy` (Interfaces) and `GenerationStrategy` (Concrete Classes).
+
+### 2-2. Execution Services: Generation (Phase 1)
+
+#### **`TestInstanceFactory`** (The Assembler)
+* **Responsibility:** The **Orchestrator of Setup**. Acts as a specialized Micro-DI container.
+* **Logic:**
+    * **Cycle Detection:** Pre-validates the dependency graph (optional fast-fail).
+    * **Delegation:** Calls `FixtureGenerator` to build the actual objects.
+    * **Exception Translation:** Converts generation failures into `KontraktConfigurationException`.
+
+#### **`FixtureGenerator`** (The Factory)
+* **Responsibility:** The **Recursive Engine**. Creates complex object graphs automatically.
+* **Logic:**
+    * **Strategy Dispatch:** Iterates through `TypeGenerator` strategies (Boolean, String, Object) to find a match.
+    * **Context Management:** Updates `GenerationContext` to track recursion depth and history.
+    * **Recursion Guard:** If `RecursiveGenerator` detects a cycle, it triggers the **Fallback Mock** mechanism instead of throwing StackOverflowError.
+
+### 2-3. Execution Services: Runtime (Phase 2)
+
+#### **`ScenarioExecutionChain`** (The Pipeline)
+* **Responsibility:** Manages the middleware topology.
+* **Composition:**
+    1.  **`AuditingInterceptor`**: Records `TraceEvent`s (Start, End, Exception) to the `TraceSink`.
+    2.  **`ResultResolverInterceptor`**: The **Central Brain**.
         * **Coordinate Mining:** Uses `ExceptionUtils` to extract `File:Line` from stack traces.
-        * **Lazy Resolution:** Optimizes success cases by skipping expensive reflection unless `TraceMode` is active.
-        * **Blame Assignment:** Classifies errors as **User Fault** (`KontraktConfigurationException`, `ContractViolationException`) or **Framework Fault** (`KontraktInternalException`).
+        * **Verdict Decision:** Delegates to `VerdictDecider` to map Exceptions to `TestStatus`.
+    3.  **`DataComplianceInterceptor`**: (If applicable) Triggers `DataComplianceExecutor`.
+    4.  **`DefaultScenarioExecutor`**: The terminal node. Executes `method.invoke()`.
 
-* **`StackTraceFilter` (The Sanitizer)**
-    * **Responsibility:** Cleans up stack traces before they are embedded in the result.
-    * **Logic:** Programmatically removes frames belonging to `execution.*`, `java.lang.reflect.*`, and `sun.*` to reduce noise.
+#### **`DataComplianceExecutor`** (The Validator)
+* **Responsibility:** Enforces `@DataContract` constraints.
+* **Logic:**
+    * **Structural Validation:** Checks primary constructors and property visibility via `ConstructorComplianceExecutor`.
+    * **Constraint Validation:** Fuzz-tests properties against defined ranges (Regex, Size, etc.).
 
-* **`TestScenarioExecutor` (The Runner)**
-    * **Responsibility:** Performs the actual `method.invoke()`.
-    * **Logic:** **Pure Execution.** It does *not* catch exceptions. It lets them bubble up to the `ResultResolverInterceptor`.
+#### **`VerdictDecider`** (The Judge)
+* **Responsibility:** Maps raw exceptions to domain statuses.
+* **Logic:**
+    * `ContractViolationException` → **FAILURE** (User Assertion Error).
+    * `KontraktConfigurationException` → **ERROR** (User Setup Error).
+    * `KontraktInternalException` / `RuntimeException` → **ERROR** (Framework Bug).
 
-### 3. Reporting Services
+### 2-4. Reporting Services
 
-* **`FailureCardRenderer`**
-    * **Responsibility:** Transforms raw `AssertionRecord` data into visual output based on **Blame**.
-    * **Logic:**
-        * **User Fault:** Renders "Expected vs Actual" or "Configuration Error" cards.
-        * **Framework Fault:** Renders the **"Internal Error Banner"** requesting a bug report.
-        * **Deep Linking:** Generates clickable links using the mined coordinates.
+#### **`BroadcastingResultPublisher`** (The Broadcaster)
+* **Responsibility:** Multicasts results to multiple outputs simultaneously.
+* **Logic:**
+    * Receives a `TestResult`.
+    * Asynchronously pushes it to all registered `TestResultPublisher` implementations (Console, File, etc.).
 
-* **`ReportExporter`**
-    * **Responsibility:** Handles I/O for final reports.
-    * **Logic:** Renders the Dashboard (`index.html`) and CI/CD XMLs based on `TestRun` data.
+#### **`ConsoleTheme` & `ConsoleLayout`** (The Renderer)
+* **Responsibility:** Formats the `TestResult` for human consumption.
+* **Logic:**
+    * Applies ANSI colors based on `TestStatus`.
+    * Renders the "Failure Card" with diffs and mined source coordinates.
