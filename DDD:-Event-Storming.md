@@ -1,6 +1,6 @@
 # ⚡ DDD Event Storming: Process Modeling (v0.5.0)
 
-> **Version:** v0.6.0 (Architecture Stabilized)
+> **Version:** v0.5.0 (Architecture Stabilized)
 > **Focus:** Hexagonal Architecture, Interceptors, Independent Reporting
 
 ---
