@@ -27,7 +27,8 @@
 *(Scanned by `ClassGraphScannerAdapter`)*
 * **Classes**: annotated with `@KontraktTest`
 * **Methods**: annotated with `@Test`
-* **Interfaces**: annotated with `@Contract` or `@DataContract`
+* **Interfaces**: annotated with `@Contract`
+* **Dataclass or Vo**: `@DataContract`
 
 
 ### 1-2. Analysis
