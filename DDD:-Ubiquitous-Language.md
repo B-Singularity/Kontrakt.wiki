@@ -1,6 +1,6 @@
 # 📚 DDD: Ubiquitous Language (v0.5.0)
 
-> **Version:** v0.8.2 (Consolidated & Codebase Aligned)
+> **Version:** v0.5.0 (Consolidated & Codebase Aligned)
 > **Alignment:** Mapped strictly to `kotlin/discovery`, `kotlin/execution`, and `kotlin/reporting` packages.
 > **Purpose:** Defines the shared vocabulary between the Codebase and the Domain Model.
 
