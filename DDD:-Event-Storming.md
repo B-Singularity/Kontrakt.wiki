@@ -1,7 +1,7 @@
 # ⚡ DDD Event Storming: Process Modeling (v0.5.0)
 
-> **Version:** v0.5.0 (Architecture Stabilized)
-> **Focus:** Hexagonal Architecture, Interceptors, Independent Reporting
+> **Version:** v0.5.0 (Codebase Aligned)
+> **Focus:** Strict Alignment with `FixtureGenerator`, `TestDiscoverer`, and `KontraktTestEngine` logic.
 
 ---
 
@@ -11,20 +11,17 @@
 * 🟧 **Event**: Fact that happened as a result (Past Tense)
 * 🟪 **Policy**: Business rule triggered by an event
 * 🟩 **Read Model**: Information view required for decision-making
-* 🟥 **External System**: Third-party dependencies (JUnit, Reflection, etc.)
+* 🟥 **External System**: Third-party dependencies (Reflection, ClassGraph)
 
 ---
 
 ## 1. 🔍 Discovery Context (The Decision Phase)
-*This phase determines "What to execute". It now includes a **Fail-Fast** mechanism.*
+*Scans the classpath for valid test candidates and contract definitions.*
 
 ### 1-1. Initiation
 🟦 **Command**: Start Framework (Launcher)
 
 🟧 **Event**: `Launcher Invoked`
-
-> 🟪 **Policy (Environment Filtering)**
-> "If a CI environment variable is detected, disable ANSI colors in the output."
 
 
 ### 1-2. Scanning
@@ -33,96 +30,96 @@
 🟩 **Read Model**: Target Package Info
 
 🟧 **Event**: `Candidates Found`
-*(Classes annotated with `@KontraktTest`)*
+*(Scanned Elements via `ClassGraphScannerAdapter`)*
+* **Classes**: annotated with `@KontraktTest`
+* **Methods**: annotated with `@Test`
+* **Interfaces**: annotated with `@Contract` or `@DataContract`
 
 
-### 1-3. Analysis & Strategy
+### 1-3. Analysis
 🟦 **Command**: Analyze Dependencies
 
-> 🟪 **Policy (Strategy Selection)**
-> * If Interface → Select `MockingStrategy`
-> * If Concrete Class → Select `InstantiatingStrategy`
+> 🟪 **Policy (Dependency Resolution)**
+> * If Interface → Mark as `MockingTarget`
+> * If Concrete Class → Mark as `GenerationTarget`
 
-
-#### 🚩 Branch: Validation Failure (Fail Fast)
-> 🟪 **Policy (Fail Fast)**
-> "If configuration is invalid (e.g., Ambiguous Constructors), abort immediately."
-
-🟧 **Event**: `Invalid Configuration Detected`
-
-🟧 **Event**: **`Discovery Aborted`** 🛑
-*(Terminal Event: The process stops here.)*
-
-
-#### ✅ Branch: Success
-🟧 **Event**: `Dependency Strategies Resolved`
+🟧 **Event**: `Dependency Metadata Resolved`
 
 🟧 **Event**: **`Test Specification Finalized`** 🌟
-*(Crucial Contract: The output of Discovery is the immutable input for Execution.)*
+*(Input for `KontraktTestDescriptor`)*
 
 ---
 
 ## 2. ⚙️ Execution Context (The Runtime Core)
-*This is the orchestrator. It connects Services, Strategies, and Interceptors.*
+*Orchestrated by `TestExecution`, driven by `FixtureGenerator` and `InterceptorChain`.*
 
-### 2-1. Initialization & Planning
+### 2-1. Initialization
 🟦 **Command**: Load Execution Policy
 
 🟧 **Event**: `Execution Policy Activated`
-*(Context: Max Depth = 50, Random Seed = 12345)*
+*(Context: Random Seed, Audit Config)*
 
 
 🟦 **Command**: Configure Runtime
 
 > 🟪 **Policy (Runtime Assembly)**
-> * Bind **Interceptor Chain** (Audit -> User -> System)
-> * Select **Generator Strategies** based on Policy
-> * Bind **Error Handling Strategy**
+> * Bind **Interceptor Chain** (`AuditingInterceptor`, etc.)
+> * Initialize **Strategy Registry** (`BooleanTypeGenerator`, `ObjectGenerator`, etc.)
 
 🟧 **Event**: **`Execution Plan Assembled`** 🧩
-*(Milestone: The runtime knows "How" to run. Strategies are locked in.)*
 
 
 ### 2-2. Phase 1: The Assembly (Object Wiring)
-*(Goal: Create a fully instantiated context before running any logic.)*
+*(Service: `TestInstanceFactory` & `FixtureGenerator`)*
 
-🟦 **Command**: Create Test Instance (by `TestExecution`)
+🟦 **Command**: Create Test Instance
 
 🟧 **Event**: `Setup Started`
 
 
 🟦 **Command**: Generate Fixture (by `FixtureGenerator`)
 
+**[Branch: Strategy Selection]**
+> 🟪 **Policy (Generator Priority)**
+> * Check `generators` list order (Boolean -> Time -> Numeric -> String -> Collection -> Object)
+> * Select first matching `TypeGenerator`
+
+🟧 **Event**: `Generator Selected`
+*(e.g., `StringTypeGenerator`, `ObjectGenerator`)*
+
+
 **[Branch: Recursion Handling]**
 🟧 **Event**: `Recursion Detected`
+*(Detected via `GenerationContext.history` check)*
 
-> 🟪 **Policy (Recursion Guard)**
-> "When a cycle is detected, abort generation and attempt to create a Mock."
+> 🟪 **Policy (Recursion Fallback)**
+> "If cycle detected in history, delegate to `MockingEngine`."
 
 🟧 **Event**: `Fallback Mock Created`
+
 
 **[Branch: Normal Generation]**
 🟧 **Event**: `Value Generated`
 
 
 🟧 **Event**: **`Ephemeral Test Context Created`** 🌟
-*(Crucial Contract: The system state is now fully wired. Wiring logic ends here.)*
+*(Contains: `targetInstance`, `dependencies`)*
 
 
 ### 2-3. Phase 2: The Run (Interceptor Chain)
-*(Goal: Execute the method via the plan, capture results, and apply diagnostics.)*
+*(Component: `TestScenarioExecutor`)*
 
 🟦 **Command**: Run Scenario
 
 🟧 **Event**: `Interceptor Chain Started`
 
 > 🟪 **Policy (Auditing)**
-> "Record all entry/exit events to the `TraceSink`."
+> "Record events to `TraceSink` (via `InMemoryScenarioTrace` or `RecyclingFileTraceSink`)."
 
 🟧 **Event**: `Audit Log Recorded`
 
 
-🟦 **Command**: Invoke Target Method (by `ScenarioExecutor`)
+🟦 **Command**: Invoke Target Method
 
 🟥 **External System**: Java Reflection API
 
@@ -132,36 +129,36 @@
 🟦 **Command**: Resolve Result
 
 > 🟪 **Policy (Smart Diagnostics)**
-> * **If Exception**: Use `ExceptionUtils` to mine Stack Trace for File/Line Numbers.
-> * **If Success**: Skip detailed tracing.
+> * **If Exception**: Extract File/Line via `ExceptionUtils`.
+> * **If Success**: Standard recording.
 
 🟧 **Event**: `Coordinates Mined`
 
 🟧 **Event**: **`Result Normalized`** 🌟
-🟩 **Read Model**: `AssertionRecord` (Status: PASSED / FAILED / ERROR)
+🟩 **Read Model**: `AssertionRecord`
 
 ---
 
 ## 3. 📊 Reporting Context (The Output)
-*This phase broadcasts the result and assigns final accountability.*
+*Broadcasts results via `TestResultPublisher`.*
 
 ### 3-1. Finalization
 🟧 **Event**: `Execution Finished`
 
-🟦 **Command**: Broadcast Result
+🟦 **Command**: Publish Result (via `BroadcastingResultPublisher`)
 
 
 ### 3-2. Blame Assignment
 > 🟪 **Policy (Blame Assignment)**
-> * `ContractViolation` → User Assertion Error
-> * `ConfigurationException` → User Setup Error
-> * `InternalException` → Framework Bug
+> * `ContractViolationException` → Contract Failure
+> * `KontraktConfigurationException` → Configuration Error
+> * `KontraktInternalException` → Internal Error
 
 🟧 **Event**: **`Accountability Classified`** 🏷️
-*(New Event: The system explicitly decided "Who is responsible".)*
 
 
 ### 3-3. Rendering
-🟧 **Event**: `Result Rendered` (Console / JSON)
+🟧 **Event**: `Result Rendered`
+*(Adapters: `ConsoleReporter`, `JsonReporter`)*
 
 🟧 **Event**: `Engine Exited`
