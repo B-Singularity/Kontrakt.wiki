@@ -1,5 +1,6 @@
 # 📚 DDD: Ubiquitous Language (v0.5.0)
 
+> **Version:** v0.8.2 (Consolidated & Codebase Aligned)
 > **Alignment:** Mapped strictly to `kotlin/discovery`, `kotlin/execution`, and `kotlin/reporting` packages.
 > **Purpose:** Defines the shared vocabulary between the Codebase and the Domain Model.
 
@@ -13,8 +14,12 @@
 | **Test Discoverer** | The Input Port responsible for finding test candidates and creating specifications. | `TestDiscoverer` (Port), `TestDiscovererImpl` (Service) |
 | **Scanner Adapter** | The Adapter that interacts with the `ClassGraph` library to scan the classpath. | `ClassGraphScannerAdapter` |
 | **Test Specification** | The **Aggregate Root** of discovery. It contains the Target Class, Test Mode (`ContractAuto` / `UserScenario`), and dependencies. | `TestSpecification` |
-| **Target Candidate** | A class or interface identified as a potential test target (annotated with `@KontraktTest` or `@Contract`). | `DiscoveredTestTarget` |
+| **Target Candidate** | A class or interface identified as a potential test target. | `DiscoveredTestTarget` |
+| **Contract Definition** | An interface defining behavioral expectations, annotated with `@Contract`. | `@Contract`, `Contract.kt` |
+| **Data Contract Definition** | An interface defining data integrity constraints, annotated with `@DataContract`. | `@DataContract`, `DataContract.kt` |
+| **Stateful Definition** | An interface defining state transition rules, annotated with `@Stateful`. | `@Stateful`, `Stateful.kt` |
 | **Dependency Metadata** | Value Object describing a constructor parameter (Name, Type, Nullability). Used to decide between Generation and Mocking. | `DependencyMetadata` |
+| **Discovery Policy** | Configuration object controlling how discovery is performed (e.g., ignoring specific packages). | `DiscoveryPolicy` |
 | **Scan Scope** | Defines the boundary of the search (e.g., specific packages or classes). | `ScanScope` |
 
 ---
@@ -38,11 +43,11 @@
 
 | Term | Definition | Code Mapping / Implementation |
 | :--- | :--- | :--- |
+| **Execution Plan** | The logical assembly of the Environment, Interceptors, and Executors ready to run. | *(Concept within `DefaultRuntimeFactory`)* |
+| **Ephemeral Context** | A short-lived Entity holding the **live** `targetInstance` and its wired dependencies. Exists only during execution. | `EphemeralTestContext` |
 | **Data Contract** | An interface-based definition of constraints (Regex, Range, Size) applied to Data Objects. | `@DataContract`, `Constraints.kt` |
 | **Data Compliance** | The specific verification process that checks if a generated or actual instance satisfies the `@DataContract`. | `DataComplianceExecutor` |
 | **Compliance Result** | The detailed outcome of a compliance check, containing the list of violated properties. | `DataComplianceResult` |
-| **Execution Plan** | The logical assembly of the Environment, Interceptors, and Executors ready to run. | *(Concept within `DefaultRuntimeFactory`)* |
-| **Ephemeral Context** | A short-lived Entity holding the **live** `targetInstance` and its wired dependencies. Exists only during execution. | `EphemeralTestContext` |
 | **Interceptor Chain** | The pipeline of middleware (`ScenarioInterceptor`) that wraps the actual test execution. | `ScenarioExecutionChain` |
 | **Result Resolver** | The Interceptor responsible for catching exceptions, determining the verdict, and creating the `AssertionRecord`. | `ResultResolverInterceptor` |
 | **Auditing** | The process of recording `TraceEvent`s (Start, End, Exception) to a sink. | `AuditingInterceptor` |
