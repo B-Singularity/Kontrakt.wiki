@@ -1,105 +1,122 @@
-# DDD: Event Storming (Event Sequence) v3.3
-**Standalone Execution Ecosystem, Centralized Result Resolution & Smart Diagnostics**
+# ⚡ DDD Event Storming: Process Modeling (v0.5.0)
 
-This document maps the domain events for the **Kontrakt Standalone Framework**. It reflects the **Two-Phase Lifecycle (ADR-020)** and explicitly distinguishes between **User Configuration Errors** (`KontraktConfigurationException`) and **Framework Internal Bugs** (`KontraktInternalException`).
-
-## 1. Discovery & Initialization Phase
-*(This phase boots the framework and uses `TestDiscoverer` to create specifications.)*
-
-1.  **`KontraktLauncherInvoked`** **[Entry Point]**
-    * **Description:** The framework is started (CLI/Gradle).
-    * **Actor:** `KontraktTestEngine`.
-
-2.  **`ClasspathScanned`**
-    * **Description:** `ClasspathScanner` finds classes annotated with `@KontraktTest` or interfaces with `@Contract`.
-    * **Source:** `TestDiscovererImpl.kt`.
-
-3.  **`DependencyStrategiesResolved`**
-    * **Description:** `TestDiscoverer` determines the `MockingStrategy` (Real, StatelessMock, StatefulFake) for each parameter.
-    * **Artifact:** `DependencyMetadata`.
-
-4.  **`TestSpecificationCreated`**
-    * **Description:** A valid `TestSpecification` aggregate is assembled with the Target and its `TestMode`.
-    * **Source:** `TestSpecification.create()`.
-
-5.  **`TestDescriptorRegistered`**
-    * **Description:** The specification is converted into a `KontraktTestDescriptor` for the execution engine.
-    * **Source:** `KontraktTestEngine.discover()`.
+**Legend:**
+🟦 **Command**: An action requested to the system (User or System Action).
+🟧 **Event**: A fact that happened as a result (Past Tense).
+🟪 **Policy**: A business rule triggered by an event ("When X happens, then do Y").
+🟩 **Read Model**: Information view required for decision-making.
+🟥 **External System**: Third-party dependencies (JUnit, Mockito, Reflection API, etc.).
 
 ---
 
-## 2. The Execution Lifecycle (Two-Phase Strategy)
+## 1. 🔍 Discovery Context (The Decision Phase)
+*This phase determines "What to execute". It now includes a Fail-Fast mechanism.*
 
-### Phase 1: Setup (The Assembly)
-*(Orchestrated by `TestExecution` calling `TestInstanceFactory`. Failure here is fatal.)*
+🟦 **Command**: Start Framework (Launcher)
+🟧 **Event**: Launcher Invoked
 
-1.  **`ExecutionAttemptStarted`**
-    * **Description:** `TestExecution.execute()` is called. The `AtomicBoolean` lock is set.
+🟪 **Policy (Environment Filtering)**:
+"If a CI environment variable is detected, disable ANSI colors in the output."
 
-2.  **`InstanceFactoryInvoked`**
-    * **Description:** `TestInstanceFactory.create(spec)` begins building the object graph.
+🟦 **Command**: Scan Classpath
+🟩 **Read Model**: Target Package Info
+🟧 **Event**: Candidates Found (Classes annotated with `@KontraktTest`)
 
-3.  **`RecursiveGenerationAttempted`**
-    * **Description:** `FixtureGenerator` tries to generate dependencies (Strings, Primitives, Objects).
-    * **Logic:** Uses `GenerationContext` to track recursion history.
+🟦 **Command**: Analyze Dependencies
+🟪 **Policy (Strategy Selection)**:
+* If Interface → Select `MockingStrategy`.
+* If Concrete Class → Select `InstantiatingStrategy`.
 
-4.  **FAILURE BRANCH (Terminal Events)**
-    * **Case A: `SetupFailedByUser`**
-        * **Condition:** `KontraktConfigurationException` is thrown (e.g., Circular Dependency, Invalid Annotation).
-        * **Blame:** **USER**.
-        * **Action:** Execution halts. `TestStatus.ExecutionError` is set.
-    * **Case B: `SetupFailedByFramework`**
-        * **Condition:** `KontraktInternalException` (or unexpected RuntimeException) is thrown.
-        * **Blame:** **FRAMEWORK**.
-        * **Action:** Execution halts. `TestStatus.ExecutionError` is set.
+**[Branch: Validation Failure]**
+🟪 **Policy (Fail Fast)**:
+"If the configuration is invalid (e.g., Ambiguous Constructors, Private Test Classes), abort immediately."
+🟧 **Event**: Invalid Configuration Detected
+🟧 **Event**: **Discovery Aborted** 🛑
+*(Terminal Event: The process stops here to prevent wasting resources.)*
 
-5.  **`EphemeralContextInitialized`**
-    * **Description:** Success. The `EphemeralTestContext` holds the `targetInstance` and `dependencies`.
-    * **Source:** `EphemeralTestContext.kt`.
-
-### Phase 2: Execution (The Run)
-*(Orchestrated by `TestScenarioExecutor` & Interceptors. Failures here are Logic/Assertion errors.)*
-
-6.  **`ScenarioExecutorStarted`**
-    * **Description:** `TestScenarioExecutor.executeScenarios(context)` is called.
-
-7.  **`TargetMethodInvoked`**
-    * **Description:** The executor invokes `context.targetMethod` via reflection.
-
-8.  **`ExceptionCaught`** / **`ReturnCaptured`**
-    * **Description:** The interceptor (conceptually `ResultResolver`) catches the raw outcome.
-
-9.  **`CoordinatesMined`** **[Core Feature - ADR-020]**
-    * **Description:** `ExceptionUtils` extracts the **File and Line Number**.
-    * **Policy:**
-        * **Failure:** Deep stack trace analysis.
-        * **Success:** Lazy lookup (unless `TraceMode` is ON).
-
-10. **`StackTraceFiltered`** **[Core Feature - ADR-020]**
-    * **Description:** Internal frames (`execution.*`, `reflect.*`) are removed from the exception to reduce noise.
-
-11. **`ResultNormalized`**
-    * **Description:** The raw result is wrapped into an `AssertionRecord`.
-    * **Artifact:** `AssertionRecord` (Status: PASSED / FAILED / ERROR).
-
-### Teardown
-12. **`ExecutionFinished`**
-    * **Description:** `TestResult` is returned containing the duration and records. `EphemeralTestContext` is discarded.
+**[Branch: Success]**
+🟧 **Event**: Dependency Strategies Resolved
+🟧 **Event**: **Test Specification Finalized** 🌟
+*(Crucial Contract: The output of Discovery is the immutable input for Execution.)*
 
 ---
 
-## 3. Reporting & Export Phase
-*(The framework processes the `TestResult`.)*
+## 2. ⚙️ Execution Context (The Runtime Core)
+*This is the orchestrator. It connects Services, Strategies, and Interceptors.*
 
-1.  **`ResultLogged`**
-    * **Description:** `KontraktTestEngine` logs the outcome using `KotlinLogging`.
+### 🚀 Initialization & Planning
+*(Refinement: The "Plan" is now a concrete aggregate of strategies and chains.)*
 
-2.  **`FailureCardRendered`**
-    * **Description:** The reporter formats the output based on the Exception type (`Exceptions.kt`).
-    * **Logic (Blame Assignment):**
-        * `ContractViolationException` -> **Contract Violation** (Expected vs Actual).
-        * `KontraktConfigurationException` -> **Configuration Error** (User hint).
-        * `KontraktInternalException` -> **Internal Framework Error** (Bug Report Link).
+🟦 **Command**: Load Execution Policy
+🟧 **Event**: Execution Policy Activated
+*(Context: Max Depth = 50, Random Seed = 12345, Auditing Level = FULL)*
 
-3.  **`EngineExecutionListenerNotified`**
-    * **Description:** The result is communicated back to the platform (JUnit Platform or Console).
+🟦 **Command**: Configure Runtime
+🟪 **Policy (Runtime Assembly)**:
+* Bind **Interceptor Chain** (Audit -> User -> System).
+* Select **Generator Strategies** based on Policy.
+* Bind **Error Handling Strategy**.
+
+🟧 **Event**: **Execution Plan Assembled** 🧩
+*(Milestone: The runtime knows "How" to run. Interceptors and Generators are locked in.)*
+
+### 🛠️ Phase 1: The Assembly (Object Wiring)
+*(Goal: Create a fully instantiated context before running any logic.)*
+
+🟦 **Command**: Create Test Instance (by `TestExecution`)
+🟧 **Event**: Setup Started
+
+🟦 **Command**: Generate Fixture (by `FixtureGenerator`)
+
+**[Branch: Recursion Handling]**
+🟧 **Event**: Recursion Detected
+🟪 **Policy (Recursion Guard)**:
+"When a cycle is detected, abort generation and attempt to create a Mock."
+🟧 **Event**: Fallback Mock Created
+
+**[Branch: Normal Generation]**
+🟧 **Event**: Value Generated
+
+🟧 **Event**: **Ephemeral Test Context Created** 🌟
+*(Crucial Contract: The system state is now fully wired. Wiring logic ends here.)*
+
+### 🏃 Phase 2: The Run (Interceptor Chain)
+*(Goal: Execute the method via the plan, capture results, and apply diagnostics.)*
+
+🟦 **Command**: Run Scenario
+🟧 **Event**: Interceptor Chain Started
+
+🟪 **Policy (Auditing)**:
+"Record all entry/exit events to the `TraceSink`."
+🟧 **Event**: Audit Log Recorded
+
+🟦 **Command**: Invoke Target Method (by `ScenarioExecutor`)
+🟥 **External System**: Java Reflection API
+🟧 **Event**: Return Value Captured **OR** Exception Caught
+
+🟦 **Command**: Resolve Result
+🟪 **Policy (Smart Diagnostics)**:
+* **If Exception**: Use `ExceptionUtils` to mine Stack Trace for File/Line Numbers.
+* **If Success**: Skip detailed tracing.
+
+🟧 **Event**: Coordinates Mined
+🟧 **Event**: **Result Normalized** 🌟
+🟩 **Read Model**: `AssertionRecord` (Status: PASSED / FAILED / ERROR)
+
+---
+
+## 3. 📊 Reporting Context (The Output)
+*This phase broadcasts the result and assigns final accountability.*
+
+🟧 **Event**: Execution Finished
+🟦 **Command**: Broadcast Result
+
+🟪 **Policy (Blame Assignment)**:
+* `ContractViolation` → User Assertion Error.
+* `ConfigurationException` → User Setup Error.
+* `InternalException` → Framework Bug.
+
+🟧 **Event**: **Accountability Classified** 🏷️
+*(New Event: The system explicitly decided "Who is responsible".)*
+
+🟧 **Event**: Result Rendered (Console / JSON)
