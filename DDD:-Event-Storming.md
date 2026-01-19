@@ -1,6 +1,6 @@
 # ⚡ DDD Event Storming: Process Modeling (v0.5.0)
 
-**Legend:**<br>
+**Legend**<br>
 🟦 **Command**: An action requested to the system (User or System Action).<br>
 🟧 **Event**: A fact that happened as a result (Past Tense).<br>
 🟪 **Policy**: A business rule triggered by an event ("When X happens, then do Y").<br>
