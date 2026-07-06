@@ -1,18 +1,16 @@
 # Welcome to Kontrakt!
 
-**Kontrakt** is a modern, annotation-driven testing framework for Kotlin, based on the principles of Design by Contract.
-
-Its goal is to liberate developers from the tedious, repetitive boilerplate of writing unit tests, allowing them to focus only on the most important thing: **verifying the contract**.
-
----
-
-### Why Kontrakt?
-
-To understand the core ideas and motivation behind Kontrakt, please read our philosophy.
-* **[[The Philosophy of Kontrakt]]**
-
-### Getting Started
-
-Ready to write boilerplate-free unit tests? Start here!
-* **[[Installation]]**
-* **[[Quick Start (5-Minute Tutorial)]]**
+> **UNDER CONSTRUCTION: ARCHITECTURAL SHIFT IN PROGRESS**
+>
+> The legacy description of Kontrakt as a simple "annotation-driven testing framework" is officially deprecated. 
+> 
+> Kontrakt is currently undergoing a massive architectural evolution into an **IDL-first contract compiler and explicit contract machine**. We are actively ripping out host-language annotations, framework-coupled proxies, and superficial object-oriented testing conventions.
+>
+> **Kontrakt V1 is being rebuilt to enforce:**
+> * **`.kontrakt` IDL-First Frontend:** A pure, zero-pollution contract manifest.
+> * **Generated Static Gates:** Moving authority away from host implementations into protocol-owned canonical material.
+> * **Explicit Contract Pipelines:** Strict, machine-enforced segregation of admission, lowering, invariant, state, and publication.
+>
+> Our documentation, including the quick start guides, is being entirely rewritten to reflect the new core philosophy defined in `What Contract Is` and the latest Architectural Decision Records (ADRs). 
+> 
+> Please check back soon.
